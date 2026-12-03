@@ -20,9 +20,9 @@ export function BrandDirectory({ selectedBrand }: { selectedBrand?: string }) {
               prefetch={false}
               aria-label={`Browse ${brand.name} products`}
               aria-current={selected ? 'page' : undefined}
-              className="flex min-h-20 items-center px-4 py-4 text-sm font-semibold break-words hover:text-primary"
+              className="flex min-h-24 items-center justify-center px-4 py-4 text-center text-sm font-semibold break-words hover:bg-accent/50 hover:text-primary"
             >
-              {brand.name}
+              <span>{brand.name}</span>
             </Link>
             <a
               href={brand.url}

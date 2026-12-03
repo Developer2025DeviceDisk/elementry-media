@@ -9,6 +9,11 @@ import { Button } from '@/components/ui/button';
 import { Hero } from '@/components/home/hero';
 import { services } from '@/components/home/services';
 import { BrandDirectory } from '@/components/product/brand-directory';
+import { Announcements } from '@/components/home/announcements';
+import { CompanyNetwork } from '@/components/home/company-network';
+import { Testimonials } from '@/components/home/testimonials';
+import { BlogSection } from '@/components/home/blog-section';
+import { ProductVideos } from '@/components/product/product-videos';
 
 export const metadata: Metadata = { alternates: { canonical: '/' } };
 const values = [
@@ -60,6 +65,7 @@ export default async function HomePage() {
   return (
     <>
       <Hero />
+      <Announcements />
       <div className="border-b bg-background">
         <div className="container grid grid-cols-2 text-center md:grid-cols-4">
           {[
@@ -78,16 +84,22 @@ export default async function HomePage() {
           ))}
         </div>
       </div>
-      <section className="border-b bg-surface py-16 sm:py-20">
+      <section
+        id="trending"
+        aria-labelledby="trending-heading"
+        className="border-b bg-surface py-16 sm:py-20"
+      >
         <div className="container">
           <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
             <div>
               <p className="text-xs font-bold tracking-widest text-primary uppercase">
                 Professional Equipment
               </p>
-              <h2 className="mt-3 text-3xl font-bold sm:text-4xl">Explore our products</h2>
+              <h2 id="trending-heading" className="mt-3 text-3xl font-bold sm:text-4xl">
+                Trending Products
+              </h2>
               <p className="mt-4 text-muted-foreground">
-                Browse the latest products in our catalog.
+                Discover our current selection for streaming, broadcast and production workflows.
               </p>
             </div>
             <Link
@@ -104,6 +116,9 @@ export default async function HomePage() {
           )}
         </div>
       </section>
+      <div className="container pb-16 sm:pb-20">
+        <ProductVideos />
+      </div>
       <section
         id="about"
         className="container grid items-center gap-14 py-16 sm:py-20 lg:grid-cols-[1.1fr_1fr]"
@@ -144,6 +159,7 @@ export default async function HomePage() {
           </p>
         </div>
       </section>
+      <CompanyNetwork />
       <section className="border-y bg-surface py-20" id="why">
         <div className="container">
           <p className="text-xs font-bold tracking-widest text-primary uppercase">Our Values</p>
@@ -215,6 +231,8 @@ export default async function HomePage() {
           <BrandDirectory />
         </div>
       </section>
+      <Testimonials />
+      <BlogSection />
       <section id="faq" className="container py-20">
         <div className="mx-auto max-w-3xl">
           <p className="text-xs font-bold tracking-widest text-primary uppercase">FAQ</p>

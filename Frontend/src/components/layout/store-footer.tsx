@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Brand } from './brand';
+import { contact } from '@/lib/constants/company';
 export function StoreFooter() {
   return (
     <footer className="footer-theme border-t bg-secondary text-secondary-foreground">
@@ -14,11 +15,17 @@ export function StoreFooter() {
             <br />
             Greater Noida, Uttar Pradesh, India
           </address>
+          <div className="mt-4 flex flex-col gap-2 text-sm">
+            <a href={contact.sales.href}>Sales: {contact.sales.label}</a>
+            <a href={contact.support.href}>Support: {contact.support.label}</a>
+            <a href={`mailto:${contact.email}`}>{contact.email}</a>
+          </div>
         </div>
         <nav aria-label="Company" className="flex flex-col gap-2 text-sm">
           <h2 className="mb-2 font-semibold">Company</h2>
           <Link href="/#about">About</Link>
           <Link href="/#services">Services</Link>
+          <Link href="/blog">Blog</Link>
           <Link href="/#faq">FAQ</Link>
           <Link href="/#contact">Contact</Link>
         </nav>

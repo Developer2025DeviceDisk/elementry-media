@@ -125,6 +125,34 @@ html {
 .footer-theme a:hover {
   color: var(--primary);
 }
+@keyframes announcement-scroll {
+  to {
+    transform: translateX(-50%);
+  }
+}
+.announcement-track {
+  animation: announcement-scroll 38s linear infinite;
+}
+.announcement-window:hover .announcement-track,
+.announcement-window[data-paused='true'] .announcement-track {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .announcement-track {
+    animation: none !important;
+    width: auto;
+  }
+  .announcement-track > div:first-child {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .announcement-track > div[aria-hidden='true'] {
+    display: none;
+  }
+  .announcement-track span {
+    white-space: normal;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

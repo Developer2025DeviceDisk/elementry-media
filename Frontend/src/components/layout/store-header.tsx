@@ -10,12 +10,14 @@ import { CartPreview } from '@/components/cart/cart-preview';
 import { Brand } from './brand';
 import { env } from '@/config/env';
 import { Search } from 'lucide-react';
+import { ContactStrip } from './contact-strip';
 const links = [
   { label: 'Home', href: '/' },
   { label: 'Shop', href: '/products' },
   { label: 'Brands', href: '/#brands' },
   { label: 'About', href: '/#about' },
   { label: 'Solutions', href: '/#services' },
+  { label: 'Blog', href: '/blog' },
   { label: 'FAQ', href: '/#faq' },
   { label: 'Contact', href: '/#contact' },
 ];
@@ -31,7 +33,7 @@ export function StoreHeader() {
       <header className="sticky top-0 z-30 border-b bg-background/95 shadow-xs backdrop-blur-xl">
         <div className="container flex h-20 items-center justify-between gap-3 md:gap-6">
           <Brand />
-          <nav aria-label="Main" className="hidden items-center gap-5 text-sm font-medium xl:flex">
+          <nav aria-label="Main" className="hidden items-center gap-4 text-sm font-medium xl:flex">
             {links.map(({ label, href }) => (
               <Link key={href} href={href} className="py-2 transition-colors hover:text-primary">
                 {label}
@@ -177,6 +179,7 @@ export function StoreHeader() {
           </p>
         )}
       </header>
+      <ContactStrip />
       {user && env.commerce && <CartPreview />}
     </>
   );

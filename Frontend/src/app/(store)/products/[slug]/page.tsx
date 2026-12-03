@@ -10,6 +10,7 @@ import { ProductGallery } from '@/components/product/product-gallery';
 import { ProductDetails } from '@/components/product/product-details';
 import { ProductContent } from '@/components/product/product-content';
 import { ReviewList } from '@/components/product/review-list';
+import { ProductVideos } from '@/components/product/product-videos';
 interface Props {
   params: Promise<{ slug: string }>;
 }
@@ -75,6 +76,7 @@ export default async function ProductPage({ params }: Props) {
         <ProductDetails product={product} />
       </div>
       <ProductContent product={product} />
+      <ProductVideos sku={product.sku} />
       <ReviewList productId={product.id} />
       <script
         type="application/ld+json"

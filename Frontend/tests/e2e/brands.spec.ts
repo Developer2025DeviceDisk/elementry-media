@@ -4,7 +4,7 @@ import { brands, brandCatalogHref } from '../../src/lib/constants/brands';
 test('home and catalog display every supplied brand with its official link', async ({ page }) => {
   await page.goto('/');
   const directory = page.getByRole('list', { name: 'Brands and product lines' });
-  await expect(directory.getByRole('listitem')).toHaveCount(43);
+  await expect(directory.getByRole('listitem')).toHaveCount(brands.length);
   for (const brand of brands) {
     await expect(
       directory.getByRole('link', { name: `Browse ${brand.name} products`, exact: true }),
@@ -17,8 +17,11 @@ test('home and catalog display every supplied brand with its official link', asy
     ).toHaveAttribute('href', brand.url);
   }
   await page.goto('/products');
-  await page.locator('summary').filter({ hasText: 'Browse all 43 brands' }).click();
-  await expect(directory.getByRole('listitem')).toHaveCount(43);
+  await page
+    .locator('summary')
+    .filter({ hasText: `Browse all ${brands.length} brands` })
+    .click();
+  await expect(directory.getByRole('listitem')).toHaveCount(brands.length);
   await expect(
     directory.getByRole('link', { name: 'Browse RØDE products', exact: true }),
   ).toBeVisible();
