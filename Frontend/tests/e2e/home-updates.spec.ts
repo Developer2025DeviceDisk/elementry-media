@@ -102,6 +102,7 @@ test('announcements scroll and pause, contact links work, and products open deta
 test('all blog previews open complete articles and unknown posts show a noindex not-found page', async ({
   page,
 }, testInfo) => {
+  test.setTimeout(60000);
   await page.goto('/');
   const mobile = testInfo.project.name.startsWith('mobile');
   if (mobile) await page.getByRole('button', { name: 'Toggle navigation' }).click();

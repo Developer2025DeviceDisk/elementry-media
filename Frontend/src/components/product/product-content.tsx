@@ -4,6 +4,22 @@ import type { Product } from '@/types/product';
 export function ProductContent({ product }: { product: Product }) {
   return (
     <div className="mt-12 space-y-12 border-t pt-10 sm:mt-16 sm:space-y-16 sm:pt-12">
+      {(product.dimensions || product.weight || product.material) && (
+        <dl className="grid gap-4 rounded-xl border bg-surface p-6 sm:grid-cols-3">
+          {[
+            ['Dimensions', product.dimensions],
+            ['Weight', product.weight],
+            ['Material', product.material],
+          ]
+            .filter(([, value]) => value)
+            .map(([label, value]) => (
+              <div key={label}>
+                <dt className="font-semibold">{label}</dt>
+                <dd className="mt-2 text-muted-foreground">{value}</dd>
+              </div>
+            ))}
+        </dl>
+      )}
       {product.description && (
         <section aria-labelledby="product-overview" className="max-w-3xl">
           <h2 id="product-overview" className="text-2xl font-bold">

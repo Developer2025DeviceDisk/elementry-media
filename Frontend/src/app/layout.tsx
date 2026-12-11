@@ -3,7 +3,8 @@ import { env } from '@/config/env';
 import { jsonLd } from '@/lib/utils';
 import Providers from './providers';
 import './globals.css';
-export const metadata: Metadata = {
+import { getStoreContent } from '@/lib/api/content.server';
+const defaultMetadata: Metadata = {
   metadataBase: new URL(env.appUrl),
   title: {
     default: 'Elementry Media Technology | Broadcast Solutions',
@@ -20,6 +21,32 @@ export const metadata: Metadata = {
   },
   twitter: { card: 'summary_large_image', images: ['/opengraph-image'] },
 };
+export async function generateMetadata(): Promise<Metadata> {
+  const settings = (await getStoreContent())?.settings[0];
+  if (!settings) return defaultMetadata;
+  const title = settings.seo?.title || settings.name;
+  const description = settings.seo?.description;
+  return {
+    ...defaultMetadata,
+    title: { default: title, template: `%s | ${settings.name}` },
+    description,
+    keywords: settings.seo?.keywords,
+    icons: settings.favicon ? { icon: settings.favicon } : undefined,
+    openGraph: {
+      type: 'website',
+      siteName: settings.name,
+      title,
+      description,
+      images: settings.seo?.image ? [settings.seo.image] : ['/opengraph-image'],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description,
+      images: settings.seo?.image ? [settings.seo.image] : ['/opengraph-image'],
+    },
+  };
+}
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" data-scroll-behavior="smooth">

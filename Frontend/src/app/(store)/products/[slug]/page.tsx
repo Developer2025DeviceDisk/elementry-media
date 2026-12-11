@@ -19,12 +19,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   try {
     const product = await getProduct(slug);
     return {
-      title: product.name,
-      description: product.description?.slice(0, 160),
-      alternates: { canonical: `/products/${productSlug(product)}` },
+      title: product.seo?.title || product.name,
+      description: product.seo?.description || product.description?.slice(0, 160),
+      keywords: product.seo?.keywords,
+      alternates: { canonical: product.seo?.canonical || `/products/${productSlug(product)}` },
       openGraph: {
-        title: product.name,
-        description: product.description?.slice(0, 160),
+        title: product.seo?.title || product.name,
+        description: product.seo?.description || product.description?.slice(0, 160),
+        ...(product.seo?.image ? { images: [product.seo.image] } : {}),
         url: `/products/${productSlug(product)}`,
       },
       twitter: { title: product.name, description: product.description?.slice(0, 160) },

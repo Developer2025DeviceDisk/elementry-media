@@ -30,6 +30,7 @@ describe('API integration', () => {
     if (!/(^|_)test($|_)/.test(process.env.MONGODB_DATABASE)) throw new Error('Integration database name must contain a test segment');
     const setup = new MongoClient(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 5000 });
     try { await setup.connect(); await setupMongoSchema(setup.db(process.env.MONGODB_DATABASE)); }
+    catch (error) { if (!process.env.TEST_MONGODB_DATABASE) await setup.db(process.env.MONGODB_DATABASE).dropDatabase(); throw error; }
     finally { await setup.close(); }
     process.env.REDIS_URL = process.env.TEST_REDIS_URL;
     process.env.REDIS_PREFIX = prefix;
@@ -64,7 +65,10 @@ describe('API integration', () => {
       if (redis?.client.isReady) {
         for await (const key of redis.client.scanIterator({ MATCH: `${prefix}*`, COUNT: 100 })) await redis.client.del(key);
       }
-    } finally { if (app) await app.close(); }
+    } finally {
+      if (mongo && !process.env.TEST_MONGODB_DATABASE && /^elementry_test_[a-f0-9]{16}$/.test(mongo.db.databaseName)) await mongo.db.dropDatabase();
+      if (app) await app.close();
+    }
   });
 
   it('protects writes, rotates sessions, rejects role injection, and revokes logout', async () => {
@@ -141,6 +145,20 @@ describe('API integration', () => {
     await request(app.getHttpServer()).get('/api/v1/products').query({ brand: 'x'.repeat(101) }).expect(400);
   });
 
+  it('applies real price filters, sorting and literal search suggestions', async () => {
+    const get = (query: Record<string, unknown>) => request(app.getHttpServer()).get('/api/v1/products').query({ q: tag, ...query });
+    const affordable = await get({ maxPrice: '20', sort: 'price-asc' }).expect(200);
+    expect(affordable.body.data.map((p: { id: string }) => p.id)).toEqual([productIds[1], productIds[2]].sort());
+    const expensive = await get({ minPrice: '20', sort: 'price-desc' }).expect(200);
+    expect(expensive.body.data.map((p: { id: string }) => p.id)).toEqual([productIds[0]]);
+    await get({ minPrice: '100', maxPrice: '20' }).expect(400);
+    for (const invalid of [{ minPrice: '-1' }, { maxPrice: 'NaN' }, { rating: 6 }, { sort: 'arbitrary' }]) await get(invalid).expect(400);
+    const suggestions = await request(app.getHttpServer()).get('/api/v1/search/suggestions').query({ q: 'a.*(b)' }).expect(200);
+    expect(suggestions.body).toEqual([{ label: `${tag} Camera a.*(b)`, slug: expect.stringContaining(productIds[0]) }]);
+    const rated = await get({ rating: 1, sort: 'rating' }).expect(200);
+    expect(rated.body.data).toEqual([]);
+  });
+
   it('enforces MongoDB uniqueness and monetary/stock validation on direct writes', async () => {
     const product = (await mongo.products.findOne({ _id: productIds[0] }))!;
     await expect(mongo.products.insertOne(product)).rejects.toMatchObject({ code: 11000 });
@@ -157,7 +175,8 @@ describe('API integration', () => {
     await agent.post('/api/v1/auth/login').set('X-CSRF-Token', csrf.body.csrfToken)
       .send({ email, password: 'correct horse battery staple' }).expect(200);
     await mongo.users.updateOne({ email }, { $set: { role: 'ADMIN' as import('../src/infrastructure/mongodb/models').Role } });
-    expect((await agent.get('/api/v1/auth/me').expect(200)).body.user.role).toBe('ADMIN');
+    await agent.get('/api/v1/auth/me').expect(403);
+    await agent.get('/api/v1/admin/products').expect(401);
     await mongo.users.updateOne({ email }, { $set: { disabledAt: new Date() } });
     await agent.get('/api/v1/auth/me').expect(401);
     const token = await agent.get('/api/v1/auth/csrf').expect(200);

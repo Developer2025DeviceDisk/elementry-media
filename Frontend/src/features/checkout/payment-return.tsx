@@ -25,7 +25,7 @@ export function PaymentReturn() {
             Payment verified. Your order is confirmed.
           </p>
           <Button asChild>
-            <Link href={`/orders/${data.orderId}`}>View order</Link>
+            <Link href={`/account/orders/${data.orderId}`}>View order</Link>
           </Button>
         </>
       ) : (

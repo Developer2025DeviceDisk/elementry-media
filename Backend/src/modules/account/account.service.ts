@@ -20,12 +20,13 @@ function returnView(record: ReturnDocument) {
 }
 function orderView(order: OrderDocument, items: OrderItemDocument[], tracking: OrderTrackingDocument | null, returned: ReturnDocument | null) {
   return { id: order._id, status: order.status, total: serializeMoney(order.total), currency: order.currency,
+    fulfillmentStatus: order.fulfillmentStatus ?? (order.status === OrderStatus.CANCELLED ? 'CANCELLED' : order.status === OrderStatus.FULFILLED ? 'DELIVERED' : 'PENDING'),
     createdAt: order.createdAt.toISOString(), updatedAt: order.updatedAt.toISOString(),
     items: items.map(item => ({ id: item._id, productId: item.productId, name: item.name, sku: item.sku, quantity: item.quantity, unitPrice: serializeMoney(item.unitPrice) })),
     tracking: tracking ? { status: tracking.status, carrier: tracking.carrier, trackingNumber: tracking.trackingNumber,
       events: tracking.events.map(event => ({ ...event, occurredAt: event.occurredAt.toISOString() })) } : null,
     returnRequest: returned ? returnView(returned) : null,
-    canCancel: order.status === OrderStatus.PENDING && (!tracking || ['PROCESSING', 'PACKED'].includes(tracking.status)),
+    canCancel: order.status === OrderStatus.PENDING && !['SHIPPED', 'DELIVERED', 'CANCELLED'].includes(order.fulfillmentStatus ?? '') && (!tracking || ['PROCESSING', 'PACKED'].includes(tracking.status)),
     canReturn: order.status === OrderStatus.FULFILLED && (!tracking || tracking.status === 'DELIVERED') && !returned,
   };
 }
@@ -192,7 +193,24 @@ export class AccountService {
     const order = await this.order(userId, id);
     if (order.status === OrderStatus.CANCELLED) return order;
     if (!order.canCancel) throw new ConflictException('This order can no longer be cancelled');
-    if (!(await this.mongo.orders.updateOne({ _id: id, userId, status: OrderStatus.PENDING }, { $set: { status: OrderStatus.CANCELLED, updatedAt: new Date() } })).matchedCount) throw new ConflictException('Order status changed; refresh and try again');
+    const session = this.mongo.client.startSession();
+    try { await session.withTransaction(async () => {
+      const current = await this.ownedOrder(userId, id, session);
+      if (current.status === OrderStatus.CANCELLED) return;
+      if (current.status !== OrderStatus.PENDING || ['SHIPPED', 'DELIVERED'].includes(current.fulfillmentStatus ?? '')) throw new ConflictException('Order status changed; refresh and try again');
+      if (current.inventoryReserved) {
+        const items = await this.mongo.orderItems.find({ orderId: id }, { session }).toArray();
+        for (const item of items) {
+          const product = await this.mongo.products.findOne({ _id: item.productId }, { session });
+          if (!product) throw new ConflictException('Ordered product is missing');
+          const variants = product.variants?.map(v => v.id === item.variantId ? { ...v, stock: v.stock + item.quantity } : v);
+          await this.mongo.products.updateOne({ _id: item.productId }, { $inc: { stock: item.quantity }, $set: { ...(variants ? { variants } : {}), updatedAt: new Date() } }, { session });
+          await this.mongo.db.collection<{ _id: string; kind: string; data: Record<string, unknown>; createdAt: Date; updatedAt: Date }>('inventoryTransactions').insertOne({ _id: randomUUID(), kind: 'stock', data: { actorId: userId, productId: item.productId, before: product.stock, after: product.stock + item.quantity, change: item.quantity, reason: `Customer cancelled order ${id}` }, createdAt: new Date(), updatedAt: new Date() }, { session });
+        }
+      }
+      await this.mongo.orders.updateOne({ _id: id, userId }, { $set: { status: OrderStatus.CANCELLED, fulfillmentStatus: 'CANCELLED', inventoryReserved: false, updatedAt: new Date() } }, { session });
+      await this.mongo.db.collection<{ _id: string; kind: string; data: Record<string, unknown>; createdAt: Date; updatedAt: Date }>('notifications').insertOne({ _id: randomUUID(), kind: 'order-cancelled', data: { targetId: id, message: `Customer cancelled order ${id}`, read: false }, createdAt: new Date(), updatedAt: new Date() }, { session });
+    }); } finally { await session.endSession(); }
     return this.order(userId, id);
   }
   async requestReturn(userId: string, orderId: string, reason: string) {

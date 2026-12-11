@@ -3,47 +3,82 @@ import { useSearchParams, useRouter, usePathname } from 'next/navigation';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 export function PriceFilter() {
+  const params = useSearchParams();
   return (
     <fieldset className="space-y-3">
       <legend className="mb-3 text-sm font-semibold">Price range</legend>
       <label htmlFor="min-price" className="sr-only">
         Minimum price
       </label>
-      <Input id="min-price" name="minPrice" type="number" min="0" placeholder="Minimum" />
+      <Input
+        id="min-price"
+        name="minPrice"
+        type="number"
+        min="0"
+        step="0.01"
+        placeholder="Minimum"
+        defaultValue={params.get('minPrice') ?? ''}
+      />
       <label htmlFor="max-price" className="sr-only">
         Maximum price
       </label>
-      <Input id="max-price" name="maxPrice" type="number" min="0" placeholder="Maximum" />
+      <Input
+        id="max-price"
+        name="maxPrice"
+        type="number"
+        min="0"
+        step="0.01"
+        placeholder="Maximum"
+        defaultValue={params.get('maxPrice') ?? ''}
+      />
     </fieldset>
   );
 }
 export function CategoryFilter() {
+  const params = useSearchParams();
   return (
     <div className="space-y-2">
       <label htmlFor="category-filter" className="text-sm font-semibold">
         Category
       </label>
-      <Input id="category-filter" name="category" placeholder="Category slug" />
+      <Input
+        id="category-filter"
+        name="category"
+        placeholder="Category slug"
+        defaultValue={params.get('category') ?? ''}
+      />
     </div>
   );
 }
 export function BrandFilter() {
+  const params = useSearchParams();
   return (
     <div className="space-y-2">
       <label htmlFor="brand-filter" className="text-sm font-semibold">
         Brand
       </label>
-      <Input id="brand-filter" name="brand" placeholder="Brand name" />
+      <Input
+        id="brand-filter"
+        name="brand"
+        placeholder="Brand name"
+        defaultValue={params.get('brand') ?? ''}
+      />
     </div>
   );
 }
 export function RatingFilter() {
+  const params = useSearchParams();
   return (
     <div className="space-y-2">
       <label htmlFor="rating-filter" className="text-sm font-semibold">
         Minimum rating
       </label>
-      <select id="rating-filter" name="rating" className="w-full">
+      <select
+        id="rating-filter"
+        name="rating"
+        className="w-full"
+        defaultValue={params.get('rating') ?? ''}
+      >
         <option value="">All ratings</option>
         {[4, 3, 2, 1].map((value) => (
           <option key={value} value={value}>
@@ -85,6 +120,7 @@ export function FilterSidebar() {
   const path = usePathname();
   return (
     <form
+      key={params.toString()}
       aria-label="Product filters"
       className="space-y-6 rounded-2xl border bg-surface p-5"
       onSubmit={(event) => {

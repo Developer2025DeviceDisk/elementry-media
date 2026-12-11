@@ -4,6 +4,7 @@ import { Db, MongoClient } from 'mongodb';
 import { Environment } from '../../config/environment';
 import { OrderDocument, OrderItemDocument, ProductDocument, UserDocument } from './models';
 import { CustomerAccountDocument, OrderTrackingDocument, ReturnDocument } from '../../modules/account/account.models';
+import { collectionSchemas } from './schema';
 
 @Injectable()
 export class MongoDbService implements OnModuleInit, OnModuleDestroy {
@@ -30,7 +31,7 @@ export class MongoDbService implements OnModuleInit, OnModuleDestroy {
       await this.client.connect();
       await this.ping();
       const collections = await this.db.listCollections().toArray();
-      for (const name of ['users', 'products', 'orders', 'orderItems', 'customerAccounts', 'orderTracking', 'returns']) {
+      for (const name of Object.keys(collectionSchemas)) {
         const collection = collections.find(collection => collection.name === name);
         const options = collection && 'options' in collection ? collection.options : undefined;
         if (!options?.validator || options.validationLevel !== 'strict' || options.validationAction !== 'error') {

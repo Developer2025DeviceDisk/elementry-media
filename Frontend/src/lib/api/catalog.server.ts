@@ -55,11 +55,22 @@ export const getProduct = cache(async (slug: string) => {
 });
 export const getCategory = cache(async (slug: string) => {
   const category = shopCategories.find((item) => item.slug === slug);
-  if (category) return category;
   const store = makeStore();
   const request = store.dispatch(categoryApi.endpoints.getCategoryBySlug.initiate(slug));
   try {
-    return await request.unwrap();
+    try {
+      return await request.unwrap();
+    } catch (error) {
+      if (
+        category &&
+        error &&
+        typeof error === 'object' &&
+        'status' in error &&
+        error.status === 404
+      )
+        return category;
+      throw error;
+    }
   } finally {
     request.unsubscribe();
     store.dispatch(categoryApi.util.resetApiState());

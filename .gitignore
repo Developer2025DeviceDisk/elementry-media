@@ -3,6 +3,7 @@ dist/
 coverage/
 *.tsbuildinfo
 .env
+.admin-credentials.txt
 .env.*
 !.env.example
 *.log

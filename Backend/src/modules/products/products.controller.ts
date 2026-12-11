@@ -8,5 +8,13 @@ import { ProductsService } from './products.service';
 export class ProductsController {
   constructor(private readonly products: ProductsService) {}
   @Get() list(@Query() query: ProductQuery) { return this.products.list(query); }
+  @Get('slug/:slug') bySlug(@Param('slug') slug: string) { return this.products.bySlug(slug); }
   @Get(':id') detail(@Param('id', new ParseUUIDPipe()) id: string) { return this.products.detail(id); }
+}
+
+@Public()
+@Controller('search')
+export class SearchController {
+  constructor(private readonly products: ProductsService) {}
+  @Get('suggestions') suggestions(@Query() query: ProductQuery) { return this.products.suggestions(query); }
 }

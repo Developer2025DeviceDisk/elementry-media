@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "engines": {
-    "node": ">=20.9.0"
+    "node": ">=22.14.0"
   },
   "scripts": {
     "build": "node scripts/clean-build.cjs && tsc -p tsconfig.build.json",
@@ -12,6 +12,8 @@
     "typecheck": "tsc -p tsconfig.test.json",
     "test": "jest --runInBand",
     "test:integration": "jest --config test/jest-integration.json --runInBand",
+    "test:admin": "node --env-file=.env scripts/test-admin.cjs",
+    "admin:bootstrap": "npm run build && node --env-file=.env scripts/bootstrap-admin.cjs",
     "db:setup": "npm run build && node --env-file=.env scripts/setup-mongodb.cjs",
     "db:check": "npm run build && node --env-file=.env scripts/check-connections.cjs",
     "db:import": "npm run build && node --env-file=.env scripts/import-legacy-data.cjs",
@@ -31,13 +33,13 @@
     "express": "^5.1.0",
     "express-session": "^1.18.2",
     "helmet": "^8.1.0",
-    "mongodb": "^6.20.0",
+    "mongodb": "^7.10.0",
     "nestjs-pino": "^4.4.0",
     "pino-http": "^10.5.0",
     "redis": "^4.7.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
-    "zod": "^3.25.0"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@nestjs/testing": "^11.2.7",

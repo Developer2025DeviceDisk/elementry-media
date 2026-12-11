@@ -117,8 +117,15 @@ export const accountApi = baseApi.injectEndpoints({
       query: (params) => ({ url: 'account/returns', params }),
       providesTags: ['Return'],
     }),
-    changeAccountPassword: build.mutation<void, { currentPassword: string; newPassword: string }>({
-      query: (body) => ({ url: 'account/password', method: 'POST', body }),
+    changeAccountPassword: build.mutation<
+      void,
+      { currentPassword: string; newPassword: string; admin?: boolean }
+    >({
+      query: ({ admin, ...body }) => ({
+        url: admin ? 'admin/security/password' : 'account/password',
+        method: 'POST',
+        body,
+      }),
       async onQueryStarted(_, { dispatch, queryFulfilled }) {
         try {
           await queryFulfilled;
@@ -131,8 +138,12 @@ export const accountApi = baseApi.injectEndpoints({
         }
       },
     }),
-    revokeAccountSessions: build.mutation<void, { currentPassword: string }>({
-      query: (body) => ({ url: 'account/sessions/revoke', method: 'POST', body }),
+    revokeAccountSessions: build.mutation<void, { currentPassword: string; admin?: boolean }>({
+      query: ({ admin, ...body }) => ({
+        url: admin ? 'admin/security/sessions/revoke' : 'account/sessions/revoke',
+        method: 'POST',
+        body,
+      }),
       async onQueryStarted(_, { dispatch, queryFulfilled }) {
         try {
           await queryFulfilled;

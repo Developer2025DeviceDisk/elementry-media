@@ -82,11 +82,11 @@ describe('HTTP security wiring (service doubles)', () => {
     expect(JSON.stringify(response.body)).not.toContain('secret');
   });
 
-  it('validates pagination and exposes a cached catalog', async () => {
+  it('validates pagination and reads the current catalog after admin changes', async () => {
     await request(app.getHttpServer()).get('/api/v1/products?limit=9999').expect(400);
     await request(app.getHttpServer()).get('/api/v1/products?limit=5').expect(200);
     await request(app.getHttpServer()).get('/api/v1/products?limit=5').expect(200);
-    expect(mongo.products.find).toHaveBeenCalledTimes(1);
+    expect(mongo.products.find).toHaveBeenCalledTimes(2);
   });
 
   it('rejects oversized bodies', async () => {

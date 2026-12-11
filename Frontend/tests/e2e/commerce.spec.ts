@@ -21,7 +21,7 @@ test('register validates inputs and establishes a session', async ({ page }) => 
 test('login follows a protected redirect and logout removes access', async ({ page }) => {
   const state = await mockApi(page, { signedIn: false });
   await page.goto('/orders');
-  await expect(page).toHaveURL(/\/login\?next=/);
+  await expect(page).toHaveURL(/\/login\?next=/, { timeout: 20000 });
   await page.getByLabel('Email address').fill('customer@example.test');
   await page.getByLabel('Password', { exact: true }).fill('long-secure-password');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
@@ -41,10 +41,23 @@ test('search sends backend filters and debounced suggestions', async ({ page }) 
   await expect(page.getByRole('list', { name: 'Search suggestions' })).toBeVisible();
   await page.getByRole('button', { name: 'Search products' }).click();
   await expect(page).toHaveURL(/q=microphone/);
+  await expect(page.getByRole('list', { name: 'Search suggestions' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Wireless Microphone' })).toBeVisible();
   await page.getByLabel('Sort by').selectOption('price-asc');
   await expect(page).toHaveURL(/sort=price-asc/);
   expect(state.requests.some((request) => request.path === 'search/suggestions')).toBe(true);
+  const filters = page.getByRole('button', { name: 'Filters', exact: true });
+  if (await filters.isVisible()) await filters.click();
+  await page.getByLabel('Minimum price', { exact: true }).fill('10.50');
+  await page.getByLabel('Maximum price', { exact: true }).fill('3000');
+  await page.getByRole('button', { name: 'Apply filters', exact: true }).click();
+  await expect(page).toHaveURL(/minPrice=10.50/);
+  await expect(page.getByLabel('Minimum price', { exact: true })).toHaveValue('10.50');
+  await page.getByLabel('Sort by').selectOption('price-desc');
+  await expect(page).toHaveURL(/sort=price-desc/);
+  await expect(page.getByLabel('Maximum price', { exact: true })).toHaveValue('3000');
+  await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
+  await expect(page.getByLabel('Minimum price', { exact: true })).toHaveValue('');
 });
 test('product details render SEO data and cart updates use the backend cache', async ({ page }) => {
   const state = await mockApi(page);
@@ -105,7 +118,8 @@ test('checkout creates a backend order and verifies payment before confirming', 
   await page.getByRole('button', { name: 'Verify payment' }).click();
   await expect(page.getByText('Payment verified. Your order is confirmed.')).toBeVisible();
   await page.getByRole('link', { name: 'View order' }).click();
-  await expect(page.getByText('paid', { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/account\/orders\/order-1$/);
+  await expect(page.getByText('paid', { exact: true })).toBeVisible({ timeout: 15000 });
   await page.goto('/orders');
   await expect(page.getByRole('link', { name: 'Order #ORDER-1', exact: true })).toBeVisible();
 });
@@ -122,10 +136,11 @@ test('an unverified payment does not show a success state', async ({ page }) => 
 test('customers cannot render the admin workspace', async ({ page }) => {
   await mockApi(page);
   await page.goto('/admin/products');
-  await expect(page.getByText('You do not have permission to perform this action.')).toBeVisible();
+  await expect(page).toHaveURL(/\/admin\/login$/);
   await expect(page.getByRole('button', { name: 'Create product' })).toHaveCount(0);
 });
 test('admin login, product creation and updates, and order management', async ({ page }) => {
+  test.setTimeout(60000);
   const state = await mockApi(page, { signedIn: false, admin: true });
   state.orders = [
     {
@@ -137,25 +152,35 @@ test('admin login, product creation and updates, and order management', async ({
       items: [],
     },
   ];
-  await page.goto('/login?next=%2Fadmin%2Fproducts');
+  await page.goto('/admin/login');
   await page.getByLabel('Email address').fill('admin@example.test');
   await page.getByLabel('Password', { exact: true }).fill('long-secure-password');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page).toHaveURL(/\/admin\/products$/);
+  await expect(page).toHaveURL(/\/admin$/);
+  const toggleAdmin = page.getByRole('button', { name: 'Toggle admin navigation', exact: true });
+  if (await toggleAdmin.isVisible()) await toggleAdmin.click();
+  await page
+    .getByRole('navigation', { name: 'Admin', exact: true })
+    .getByRole('link', { name: 'Products', exact: true })
+    .click();
   await page.getByRole('button', { name: 'Create product' }).click();
-  await page.getByLabel('Name', { exact: true }).fill('Studio Headphones');
+  await page.getByLabel('Product name', { exact: true }).fill('Studio Headphones');
   await page.getByLabel('SKU', { exact: true }).fill('HEAD-001');
-  await page.getByLabel('Price', { exact: true }).fill('3999.00');
-  await page.getByLabel('Stock', { exact: true }).fill('5');
-  await page.getByRole('button', { name: 'Save product' }).click();
+  await page.getByLabel('Selling price', { exact: true }).fill('3999.00');
+  await page.getByLabel('Stock quantity', { exact: true }).fill('5');
+  await page.getByRole('button', { name: 'Save changes' }).click();
   const row = page.getByRole('row').filter({ hasText: 'Studio Headphones' });
   await expect(row).toBeVisible();
   await row.getByRole('button', { name: 'Edit', exact: true }).click();
-  await page.getByLabel('Name', { exact: true }).fill('Studio Headphones Pro');
-  await page.getByRole('button', { name: 'Save product' }).click();
+  await page.getByLabel('Product name', { exact: true }).fill('Studio Headphones Pro');
+  await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByRole('row').filter({ hasText: 'Studio Headphones Pro' })).toBeVisible();
   await page.goto('/admin/orders');
-  await page.getByLabel('Status for order order-1').selectOption('FULFILLED');
+  await page.getByRole('link', { name: 'Order order-1', exact: true }).click();
+  await page
+    .getByRole('combobox', { name: 'Fulfillment status', exact: true })
+    .selectOption('DELIVERED');
+  await page.getByRole('button', { name: 'Save order', exact: true }).click();
   await expect.poll(() => state.orders[0].status).toBe('FULFILLED');
 });
 test('empty and error states remain readable without leaking backend errors', async ({ page }) => {

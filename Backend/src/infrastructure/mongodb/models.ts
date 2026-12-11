@@ -1,7 +1,7 @@
 import { Decimal128 } from 'mongodb';
 
 // UUIDs remain stable so existing API URLs and exported records keep their IDs.
-export enum Role { CUSTOMER = 'CUSTOMER', ADMIN = 'ADMIN' }
+export enum Role { CUSTOMER = 'CUSTOMER', SUPER_ADMIN = 'SUPER_ADMIN', ADMIN = 'ADMIN', PRODUCT_MANAGER = 'PRODUCT_MANAGER', ORDER_MANAGER = 'ORDER_MANAGER', CONTENT_MANAGER = 'CONTENT_MANAGER' }
 export enum OrderStatus { PENDING = 'PENDING', PAID = 'PAID', FULFILLED = 'FULFILLED', CANCELLED = 'CANCELLED' }
 export interface UserDocument {
   _id: string;
@@ -31,6 +31,16 @@ export interface ProductDocument {
   faqs?: { question: string; answer: string }[];
   accessories?: string[];
   manufacturerUrl?: string;
+  slug?: string;
+  shortDescription?: string;
+  tags?: string[];
+  flags?: string[];
+  lowStockThreshold?: number;
+  dimensions?: string;
+  weight?: string;
+  material?: string;
+  seo?: { title?: string; description?: string; keywords?: string; image?: string; canonical?: string };
+  variants?: { id: string; name: string; sku: string; stock: number; attributes: { name: string; value: string }[] }[];
   currency: string;
   stock: number;
   active: boolean;
@@ -44,6 +54,14 @@ export interface OrderDocument {
   total: Decimal128;
   currency: string;
   idempotencyKey: string;
+  requestHash?: string;
+  address?: { name: string; phone: string; line1: string; line2?: string; city: string; region: string; postalCode: string; country: string };
+  shippingMethod?: string;
+  paymentMethod?: 'COD';
+  fulfillmentStatus?: 'PENDING' | 'CONFIRMED' | 'PROCESSING' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED';
+  inventoryReserved?: boolean;
+  couponId?: string;
+  totals?: { subtotal: string; discount: string; shipping: string; tax: string };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -55,4 +73,6 @@ export interface OrderItemDocument {
   unitPrice: Decimal128;
   sku: string;
   name: string;
+  variantId?: string;
+  variantName?: string;
 }

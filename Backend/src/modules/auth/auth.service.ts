@@ -21,9 +21,19 @@ export class AuthService {
     return publicUser(user);
   }
   async login(dto: LoginDto) {
+    const user = await this.authenticate(dto);
+    if (user.role !== Role.CUSTOMER) throw new UnauthorizedException('Invalid email or password');
+    return user;
+  }
+  private async authenticate(dto: LoginDto) {
     const user = await this.mongo.users.findOne({ email: dto.email.trim().toLowerCase() });
     const valid = user ? await this.passwords.verify(dto.password, user.passwordHash) : (await this.passwords.dummyVerify(dto.password), false);
     if (!user || !valid || user.disabledAt) throw new UnauthorizedException('Invalid email or password');
     return publicUser(user);
+  }
+  async adminLogin(dto: LoginDto) {
+    const user = await this.authenticate(dto);
+    if (user.role === Role.CUSTOMER) throw new UnauthorizedException('Invalid email or password');
+    return user;
   }
 }

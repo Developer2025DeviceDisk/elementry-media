@@ -1,6 +1,8 @@
 # Elementry commerce backend
 
-NestJS with the official MongoDB Node.js driver and Redis. Persistent users, products, orders and order items live in MongoDB. Redis continues to handle sessions, atomic rate limits and catalog caching. Node 22 LTS is recommended; the backend supports Node 20.9+.
+NestJS with the official MongoDB Node.js driver and Redis. Persistent users, products, orders and order items live in MongoDB. Redis handles sessions and atomic rate limits. Node 22.14+ is required.
+
+The new admin module and COD checkout are documented in [the completion audit](../docs/admin-panel-status.md), including the remaining requirements. Admin writes and checkout require MongoDB transactions (a replica set or Atlas). Run schema setup after upgrading. Product result caching is disabled so admin price/stock/visibility changes are immediately reflected in new reads.
 
 Product brands are supported in MongoDB, catalog filters, detail pages and wishlists. The storefront lists the 43 store-supplied brands and official websites. See [brand setup and maintenance](docs/product-brands.md).
 
@@ -112,4 +114,4 @@ If the database name is omitted, tests generate a unique `elementry_test_...` da
 
 For real-service browser checks, follow the isolated build commands in [Customer account dashboard](docs/customer-account.md), then run `node --env-file=.env scripts/check-live-browser.cjs` from `Backend` with Node 22.14+. The script checks desktop/mobile account actions on ports 3101/4201, then removes its isolated MongoDB records and Redis namespace. It requires frontend Playwright and installed Chromium.
 
-Customer order read/cancel/return controllers and account routes are implemented. Cart, checkout/order creation, provider payments, product administration and password recovery remain separate commerce work. Their flags stay disabled; account features operate independently.
+Customer account routes, cart, transactional COD checkout, product administration and managed content are implemented. Search supports price/rating filters, sorting and suggestions. Provider payments and email-based password recovery remain unconfigured. Commerce remains gated until business shipping/tax/COD settings are approved; account features operate independently. See [the current audit](../docs/admin-panel-status.md) and [project test report](../docs/project-test-report.md).

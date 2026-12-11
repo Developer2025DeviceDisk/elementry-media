@@ -17,7 +17,7 @@ describe('catalog search', () => {
   const findOne = jest.fn();
   const remember = jest.fn((_key: string, _ttl: number, loader: () => Promise<unknown>) => loader());
   const service = new ProductsService(
-    { products: { find, findOne } } as unknown as MongoDbService,
+    { products: { find, findOne, aggregate: () => ({ toArray: async () => [] }) } } as unknown as MongoDbService,
     { remember } as unknown as CacheService,
     { get: () => 60 } as unknown as ConfigService<Environment, true>,
   );

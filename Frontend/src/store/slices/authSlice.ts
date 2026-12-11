@@ -1,8 +1,10 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 // Session transport metadata only. User data belongs to the getCurrentUser cache.
-const initialState: { csrfToken: string | null; sessionExpired: boolean } = {
-  csrfToken: null,
+const initialState = {
+  csrfToken: null as string | null,
   sessionExpired: false,
+  adminCsrfToken: null as string | null,
+  adminSessionExpired: false,
 };
 const slice = createSlice({
   name: 'auth',
@@ -19,7 +21,21 @@ const slice = createSlice({
     clearSession() {
       return initialState;
     },
+    setAdminCsrfToken(state, action: PayloadAction<string>) {
+      state.adminCsrfToken = action.payload;
+      state.adminSessionExpired = false;
+    },
+    adminSessionExpired(state) {
+      state.adminCsrfToken = null;
+      state.adminSessionExpired = true;
+    },
   },
 });
-export const { setCsrfToken, sessionExpired, clearSession } = slice.actions;
+export const {
+  setCsrfToken,
+  sessionExpired,
+  clearSession,
+  setAdminCsrfToken,
+  adminSessionExpired,
+} = slice.actions;
 export default slice.reducer;

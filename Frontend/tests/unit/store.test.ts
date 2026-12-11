@@ -4,10 +4,11 @@ import { baseApi } from '@/store/api/baseApi';
 import { cartApi } from '@/store/api/cartApi';
 import { authApi } from '@/store/api/authApi';
 import { productApi } from '@/store/api/productApi';
-import { setCsrfToken } from '@/store/slices/authSlice';
+import { setCsrfToken, setAdminCsrfToken } from '@/store/slices/authSlice';
+import { managementApi } from '@/store/api/managementApi';
 import { setAddress } from '@/store/slices/checkoutSlice';
 import { apiErrorMessage } from '@/lib/api/errors';
-import { safeRedirect, jsonLd } from '@/lib/utils';
+import { safeRedirect, customerRedirect, jsonLd } from '@/lib/utils';
 import { validatedPaymentUrl } from '@/lib/constants/payment';
 import { env } from '@/config/env';
 
@@ -25,6 +26,68 @@ afterEach(() => {
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 describe('RTK Query session and cache behavior', () => {
+  it('bootstraps separate CSRF tokens for concurrent customer and admin writes', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (request: Request) => {
+        const admin = request.url.includes('/admin/');
+        if (request.url.endsWith('/csrf'))
+          return json({ csrfToken: admin ? 'admin-token' : 'customer-token' });
+        expect(request.headers.get('X-CSRF-Token')).toBe(admin ? 'admin-token' : 'customer-token');
+        return json({ id: 'test', items: [] });
+      }),
+    );
+    const store = testStore();
+    await Promise.all([
+      store
+        .dispatch(cartApi.endpoints.addToCart.initiate({ productId: 'p1', quantity: 1 }))
+        .unwrap(),
+      store
+        .dispatch(
+          managementApi.endpoints.managementWrite.initiate({ path: 'admin/pages', body: {} }),
+        )
+        .unwrap(),
+    ]);
+    expect(store.getState().auth.csrfToken).toBe('customer-token');
+    expect(store.getState().auth.adminCsrfToken).toBe('admin-token');
+  });
+  it('an expired admin session leaves customer session metadata intact', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => json({}, 401)),
+    );
+    const store = testStore();
+    store.dispatch(setCsrfToken('customer-token'));
+    store.dispatch(setAdminCsrfToken('admin-token'));
+    await store.dispatch(authApi.endpoints.getAdminUser.initiate());
+    expect(store.getState().auth.adminSessionExpired).toBe(true);
+    expect(store.getState().auth.sessionExpired).toBe(false);
+    expect(store.getState().auth.csrfToken).toBe('customer-token');
+  });
+  it('admin logout clears only the admin store and preserves the customer cache', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (request: Request) => {
+        expect(request.url).toMatch(/auth\/admin\/logout$/);
+        expect(request.headers.get('X-CSRF-Token')).toBe('admin-token');
+        return new Response(null, { status: 204 });
+      }),
+    );
+    const customer = testStore();
+    const admin = testStore();
+    customer.dispatch(setCsrfToken('customer-token'));
+    admin.dispatch(setAdminCsrfToken('admin-token'));
+    await customer.dispatch(
+      authApi.util.upsertQueryData('getCurrentUser', undefined, {
+        user: { id: 'customer', name: 'Customer', email: 'user@example.test', role: 'CUSTOMER' },
+      }),
+    );
+    await admin.dispatch(authApi.endpoints.adminLogout.initiate()).unwrap();
+    expect(authApi.endpoints.getCurrentUser.select()(customer.getState()).data?.user.id).toBe(
+      'customer',
+    );
+    expect(customer.getState().auth.csrfToken).toBe('customer-token');
+  });
   it('returns a connection error without network or CSRF requests when the API URL is missing', async () => {
     const configuredUrl = env.apiUrl;
     env.apiUrl = undefined;
@@ -258,6 +321,17 @@ describe('RTK Query session and cache behavior', () => {
   });
 });
 describe('safe display and navigation', () => {
+  it.each([
+    '/admin',
+    '/admin/products',
+    '/admin?tab=orders',
+    '/account/../admin',
+    '/%61dmin',
+    '/%2fexample.com',
+    '/%ZZ',
+  ])('keeps customer login out of %s', (target) => {
+    expect(customerRedirect(target)).toBe('/account');
+  });
   it.each([400, 401, 403, 404, 409, 422, 429, 500, 'FETCH_ERROR', 'TIMEOUT_ERROR'])(
     'sanitizes %s responses',
     (status) => {

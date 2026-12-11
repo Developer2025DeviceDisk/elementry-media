@@ -3,6 +3,9 @@ import { useRef, useState } from 'react';
 import { env } from '@/config/env';
 import { useGetCartQuery } from '@/store/api/cartApi';
 import { useCreateOrderMutation } from '@/store/api/orderApi';
+import { useCheckoutQuoteMutation } from '@/store/api/orderApi';
+import { useRouter } from 'next/navigation';
+import { useStoreContent } from '@/components/layout/content-provider';
 import { useCreatePaymentMutation } from '@/store/api/paymentApi';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { setAddress, setShipping, setStep } from '@/store/slices/checkoutSlice';
@@ -19,6 +22,9 @@ import { AddressForm } from '@/components/checkout/address-form';
 import { OrderSummary } from '@/components/checkout/order-summary';
 import { Button } from '@/components/ui/button';
 export function Checkout() {
+  const router = useRouter();
+  const settings = useStoreContent()?.settings[0];
+  const [getQuote, quote] = useCheckoutQuoteMutation();
   const dispatch = useAppDispatch();
   const draft = useAppSelector((state) => state.checkoutUi);
   const {
@@ -55,6 +61,13 @@ export function Checkout() {
         shippingMethod: draft.shippingMethod,
         idempotencyKey: idempotencyKey.current,
       });
+      if (settings?.codEnabled) {
+        if (!quote.data || !quote.data.codEnabled) throw new Error('Review your order total first');
+        const order = await createOrder({ ...payload, quoteHash: quote.data.quoteHash }).unwrap();
+        setCreatedOrderId(order.id);
+        router.replace(`/account/orders/${encodeURIComponent(order.id)}`);
+        return;
+      }
       if (!pendingOrderId.current) {
         const order = await createOrder(payload).unwrap();
         pendingOrderId.current = order.id;
@@ -97,31 +110,64 @@ export function Checkout() {
           <section>
             <h2 className="mb-5 text-xl font-semibold">Shipping method</h2>
             <form
-              onSubmit={(event) => {
+              onSubmit={async (event) => {
                 event.preventDefault();
                 const form = new FormData(event.currentTarget);
-                dispatch(setShipping(String(form.get('shipping'))));
+                const shipping = String(form.get('shipping'));
+                if (settings?.codEnabled && draft.address) {
+                  try {
+                    await getQuote({ address: draft.address, shippingMethod: shipping }).unwrap();
+                  } catch (e) {
+                    setFailure(apiErrorMessage(e));
+                    return;
+                  }
+                }
+                dispatch(setShipping(shipping));
               }}
               className="space-y-5"
             >
-              <label className="flex gap-3 rounded-lg border p-4">
-                <input
-                  type="radio"
-                  name="shipping"
-                  value="standard"
-                  defaultChecked={draft.shippingMethod === 'standard'}
-                />
-                Standard shipping
-              </label>
-              <label className="flex gap-3 rounded-lg border p-4">
-                <input
-                  type="radio"
-                  name="shipping"
-                  value="express"
-                  defaultChecked={draft.shippingMethod === 'express'}
-                />
-                Express shipping
-              </label>
+              {settings ? (
+                settings.shippingMethods
+                  .filter((m) => m.active)
+                  .map((m) => (
+                    <label key={m.id} className="flex gap-3 rounded-lg border p-4">
+                      <input
+                        type="radio"
+                        name="shipping"
+                        value={m.id}
+                        required
+                        defaultChecked={draft.shippingMethod === m.id}
+                      />
+                      {m.name} ({m.charge} {settings.currency})
+                    </label>
+                  ))
+              ) : (
+                <>
+                  <label className="flex gap-3 rounded-lg border p-4">
+                    <input
+                      type="radio"
+                      name="shipping"
+                      value="standard"
+                      defaultChecked={draft.shippingMethod === 'standard'}
+                    />
+                    Standard shipping
+                  </label>
+                  <label className="flex gap-3 rounded-lg border p-4">
+                    <input
+                      type="radio"
+                      name="shipping"
+                      value="express"
+                      defaultChecked={draft.shippingMethod === 'express'}
+                    />
+                    Express shipping
+                  </label>
+                </>
+              )}
+              {failure && (
+                <p role="alert" className="text-destructive">
+                  {failure}
+                </p>
+              )}
               <p className="text-sm text-muted-foreground">
                 Shipping availability and final cost are confirmed when placing your order.
               </p>
@@ -133,7 +179,9 @@ export function Checkout() {
                 >
                   Back
                 </Button>
-                <Button>Continue to payment</Button>
+                <Button disabled={quote.isLoading}>
+                  {quote.isLoading ? 'Calculating total…' : 'Continue to payment'}
+                </Button>
               </div>
             </form>
           </section>
@@ -149,7 +197,9 @@ export function Checkout() {
               {draft.address?.postalCode} · {draft.shippingMethod} shipping
             </p>
             <p className="mb-6 text-sm">
-              You’ll continue to our secure payment provider to complete your purchase.
+              {settings?.codEnabled
+                ? 'Payment method: cash on delivery. Review the final total before placing your order.'
+                : 'You’ll continue to our secure payment provider to complete your purchase.'}
             </p>
             {failure && (
               <p role="alert" className="mb-4 text-destructive">
@@ -170,14 +220,16 @@ export function Checkout() {
               >
                 {orderResult.isLoading || paymentResult.isLoading
                   ? 'Preparing payment…'
-                  : 'Continue to secure payment'}
+                  : settings?.codEnabled
+                    ? 'Place cash on delivery order'
+                    : 'Continue to secure payment'}
               </Button>
             </div>
           </section>
         )}
       </div>
       <aside>
-        <OrderSummary cart={cart} />
+        <OrderSummary cart={quote.data ?? cart} />
       </aside>
     </div>
   );

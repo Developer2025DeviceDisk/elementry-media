@@ -21,6 +21,17 @@ export function safeRedirect(value: string | null, fallback = '/account') {
     ? value
     : fallback;
 }
+export function customerRedirect(value: string | null) {
+  const next = safeRedirect(value);
+  try {
+    const target = new URL(decodeURIComponent(next), 'http://local');
+    if (target.origin !== 'http://local' || /^\/admin(?:\/|$)/i.test(target.pathname))
+      return '/account';
+    return next;
+  } catch {
+    return '/account';
+  }
+}
 export function jsonLd(value: unknown) {
   return JSON.stringify(value).replace(/</g, '\\u003c');
 }

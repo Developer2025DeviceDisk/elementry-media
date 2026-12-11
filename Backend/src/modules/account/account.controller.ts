@@ -5,6 +5,7 @@ import { AuthenticatedUser, CurrentUser, Roles } from '../../common/security/acc
 import { Role } from '../../infrastructure/mongodb/models';
 import { Environment } from '../../config/environment';
 import { AccountService } from './account.service';
+import { AdminService } from '../admin/admin.service';
 import { AccountQuery, AddressDto, ChangePasswordDto, PreferencesDto, ProfileDto, ReturnDto, ReturnReviewDto, TrackingDto, UpiDto, VerifyPasswordDto, WishlistDto } from './account.dto';
 
 @Controller('account')
@@ -58,10 +59,10 @@ export class CustomerWishlistController {
   @Post('items') @HttpCode(204) add(@CurrentUser() user: AuthenticatedUser, @Body() dto: WishlistDto) { return this.account.addWishlist(user.id, dto.productId); }
   @Delete('items/:id') @HttpCode(204) remove(@CurrentUser() user: AuthenticatedUser, @Param('id', new ParseUUIDPipe()) id: string) { return this.account.removeWishlist(user.id, id); }
 }
-@Roles(Role.ADMIN)
+@Roles(Role.ADMIN, Role.SUPER_ADMIN, Role.ORDER_MANAGER)
 @Controller('admin/account')
 export class AccountOperationsController {
-  constructor(private readonly account: AccountService) {}
-  @Post('orders/:id/tracking') @HttpCode(204) tracking(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: TrackingDto) { return this.account.updateTracking(id, dto); }
-  @Patch('returns/:id') review(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: ReturnReviewDto) { return this.account.reviewReturn(id, dto); }
+  constructor(private readonly account: AccountService, private readonly admin: AdminService) {}
+  @Post('orders/:id/tracking') @HttpCode(204) async tracking(@CurrentUser() user: AuthenticatedUser, @Param('id', new ParseUUIDPipe()) id: string, @Body() dto: TrackingDto) { await this.admin.authorize(user, 'orders'); return this.account.updateTracking(id, dto); }
+  @Patch('returns/:id') async review(@CurrentUser() user: AuthenticatedUser, @Param('id', new ParseUUIDPipe()) id: string, @Body() dto: ReturnReviewDto) { await this.admin.authorize(user, 'orders'); return this.account.reviewReturn(id, dto); }
 }

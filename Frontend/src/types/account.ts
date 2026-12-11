@@ -47,6 +47,7 @@ export interface CustomerReturn {
 export interface CustomerOrder {
   id: string;
   status: 'PENDING' | 'PAID' | 'FULFILLED' | 'CANCELLED';
+  fulfillmentStatus?: string;
   total: string;
   currency: string;
   createdAt: string;

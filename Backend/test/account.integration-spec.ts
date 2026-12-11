@@ -26,7 +26,9 @@ describe('Customer account integration (real MongoDB and Redis)', () => {
     Object.assign(process.env, { NODE_ENV: 'test', MONGODB_URI: process.env.TEST_MONGODB_URI, MONGODB_DATABASE: `account_test_${suffix.replaceAll('-', '').slice(0, 16)}`,
       REDIS_URL: process.env.TEST_REDIS_URL, REDIS_PREFIX: prefix, SESSION_SECRET: 'account-integration-secret-with-at-least-32-characters', APP_ORIGINS: 'http://localhost:3001', AUTH_RATE_LIMIT_MAX: '100', RATE_LIMIT_MAX: '1000', LOG_LEVEL: 'silent', COOKIE_SAME_SITE: 'lax', TRUST_PROXY: '' });
     const setup = new MongoClient(process.env.MONGODB_URI!, { serverSelectionTimeoutMS: 5000 });
-    try { await setup.connect(); await setupMongoSchema(setup.db(process.env.MONGODB_DATABASE)); } finally { await setup.close(); }
+    try { await setup.connect(); await setupMongoSchema(setup.db(process.env.MONGODB_DATABASE)); }
+    catch (error) { await setup.db(process.env.MONGODB_DATABASE).dropDatabase(); throw error; }
+    finally { await setup.close(); }
     const { AppModule } = await import('../src/app.module');
     app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false, logger: false }); configureApp(app); await app.init();
     mongo = app.get(MongoDbService); redis = app.get(RedisService);
@@ -39,6 +41,8 @@ describe('Customer account integration (real MongoDB and Redis)', () => {
     const b = await register(emails[1], 'Bob'); bob = b.agent; bobId = b.id; bobCsrf = b.csrf;
     const c = await register(emails[2], 'Operations'); admin = c.agent; adminCsrf = c.csrf;
     await mongo.users.updateOne({ _id: c.id }, { $set: { role: Role.ADMIN } });
+    const adminToken = (await admin.get('/api/v1/auth/admin/csrf').expect(200)).body.csrfToken;
+    adminCsrf = (await admin.post('/api/v1/auth/admin/login').set('X-CSRF-Token', adminToken).send({ email: emails[2], password }).expect(200)).body.csrfToken;
     const now = new Date();
     await mongo.products.insertOne({ _id: productId, sku: `ACCOUNT-${suffix}`, name: 'Current product name', description: null, price: moneyToDecimal('99.99'), currency: 'INR', stock: 10, active: true, createdAt: now, updatedAt: now });
     await mongo.orders.insertMany([{ _id: aliceOrder, userId: aliceId, status: OrderStatus.FULFILLED }, { _id: pendingOrder, userId: aliceId, status: OrderStatus.PENDING }, { _id: bobOrder, userId: bobId, status: OrderStatus.PAID }].map(order => ({ ...order, total: moneyToDecimal('19.90'), currency: 'INR', idempotencyKey: order._id, createdAt: now, updatedAt: now })));
@@ -55,7 +59,10 @@ describe('Customer account integration (real MongoDB and Redis)', () => {
         await mongo.accounts.deleteMany({ _id: { $in: users.map(user => user._id) } }); await mongo.users.deleteMany({ email: { $in: emails } });
       }
       if (redis?.client.isReady) for await (const key of redis.client.scanIterator({ MATCH: `${prefix}*`, COUNT: 100 })) await redis.client.del(key);
-    } finally { if (app) await app.close(); }
+    } finally {
+      if (mongo && mongo.db.databaseName === `account_test_${suffix.replaceAll('-', '').slice(0, 16)}`) await mongo.db.dropDatabase();
+      if (app) await app.close();
+    }
   });
   it('requires authentication/CSRF and returns only the current customer dashboard', async () => {
     await request(app.getHttpServer()).get('/api/v1/account').expect(401);

@@ -8,6 +8,7 @@ export class CacheService {
   constructor(private readonly redis: RedisService) {}
 
   async remember<T>(key: string, ttl: number, loader: () => Promise<T>): Promise<T> {
+    if (ttl <= 0) return loader();
     const cacheKey = this.redis.key(`cache:v1:${key}`);
     try {
       const value = await this.redis.client.get(cacheKey);

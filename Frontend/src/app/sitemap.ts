@@ -16,11 +16,24 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.8,
     })),
   ];
-  // A maximum of 49,902 URLs stays below the 50,000 sitemap limit. Larger catalogs need a backend cursor/sitemap endpoint.
+  if (env.apiUrl) {
+    const response = await fetch(`${env.apiUrl}/content/sitemap`, { cache: 'no-store' });
+    if (response.ok) {
+      const managed = (await response.json()) as { path: string; updatedAt: string }[];
+      const existing = new Set(entries.map((e) => e.url));
+      for (const row of managed)
+        if (!existing.has(`${env.appUrl}${row.path}`)) {
+          entries.push({ url: `${env.appUrl}${row.path}`, lastModified: row.updatedAt });
+          existing.add(`${env.appUrl}${row.path}`);
+        }
+    } else if (response.status !== 404) throw new Error('Managed sitemap content is unavailable');
+  }
+  // Reserve space for managed CMS/category URLs. Larger sites need a sitemap index.
   for (let page = 1; page <= 499; page++) {
+    if (entries.length >= 49999) break;
     const products = await getCatalog(page, 100); // Let outages fail rather than publishing a silently truncated sitemap.
     entries.push(
-      ...products.data.map((product) => ({
+      ...products.data.slice(0, 49999 - entries.length).map((product) => ({
         url: `${env.appUrl}/products/${productSlug(product)}`,
         lastModified: product.updatedAt,
         priority: 0.7,

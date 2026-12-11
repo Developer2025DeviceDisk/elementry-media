@@ -10,6 +10,12 @@ export interface Dashboard {
   orders: number;
   customers: number;
   lowStock: number;
+  products: number;
+  categories: number;
+  outOfStock: number;
+  statuses: Record<string, number>;
+  recentOrders: { id: string; status: string; total: string; currency: string }[];
+  topProducts: { _id: string; name: string; quantity: number }[];
 }
 export interface AnalyticsPoint {
   date: string;
@@ -64,11 +70,14 @@ export const adminApi = baseApi.injectEndpoints({
         'Analytics',
       ],
     }),
-    updateInventory: build.mutation<Product, { id: string; stock: number }>({
-      query: ({ id, stock }) => ({
+    updateInventory: build.mutation<
+      Product,
+      { id: string; stock: number; variantId?: string; reason?: string }
+    >({
+      query: ({ id, ...body }) => ({
         url: `admin/inventory/${encodeURIComponent(id)}`,
         method: 'PATCH',
-        body: { stock },
+        body,
       }),
       invalidatesTags: (_, __, { id }) => [
         { type: 'Product', id },
@@ -105,8 +114,8 @@ export const adminApi = baseApi.injectEndpoints({
       query: (id) => ({ url: `admin/reviews/${encodeURIComponent(id)}`, method: 'DELETE' }),
       invalidatesTags: ['Review', 'ProductList'],
     }),
-    getAnalytics: build.query<AnalyticsPoint[], void>({
-      query: () => 'admin/analytics',
+    getAnalytics: build.query<AnalyticsPoint[], { period: string } | void>({
+      query: (params) => ({ url: 'admin/analytics', params: params || undefined }),
       providesTags: ['Analytics'],
     }),
   }),

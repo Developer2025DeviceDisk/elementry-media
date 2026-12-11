@@ -13,6 +13,7 @@ export async function mockApi(
 ) {
   const state = {
     signedIn: options.signedIn ?? true,
+    adminSignedIn: !!options.admin && (options.signedIn ?? true),
     user: {
       id: 'u1',
       name: 'Test Customer',
@@ -68,11 +69,25 @@ export async function mockApi(
           'Access-Control-Allow-Credentials': 'true',
         },
       });
-    if (path === 'auth/csrf') return reply({ csrfToken: 'test-csrf' });
+    if (path === 'auth/csrf' || path === 'auth/admin/csrf')
+      return reply({ csrfToken: 'test-csrf' });
     if (!['GET', 'OPTIONS'].includes(method) && !request.headers()['x-csrf-token'])
       return reply({ message: 'Missing CSRF' }, 403);
     if (path === 'auth/me')
       return reply(state.signedIn ? { user: state.user } : {}, state.signedIn ? 200 : 401);
+    if (path === 'auth/admin/me')
+      return reply(
+        state.adminSignedIn ? { user: state.user } : {},
+        state.adminSignedIn ? 200 : 401,
+      );
+    if (path === 'auth/admin/login') {
+      state.adminSignedIn = true;
+      return reply({ user: state.user, csrfToken: 'admin-rotated-csrf' });
+    }
+    if (path === 'auth/admin/logout') {
+      state.adminSignedIn = false;
+      return route.fulfill({ status: 204 });
+    }
     if (path === 'auth/login' || path === 'auth/register') {
       state.signedIn = true;
       if (typeof body?.name === 'string') state.user.name = body.name;
@@ -90,7 +105,7 @@ export async function mockApi(
     if (path === 'search/suggestions') return reply([{ label: product.name, slug }]);
     if (path.endsWith('/reviews') && !path.startsWith('admin'))
       return reply({ data: [], page: 1, limit: 10 });
-    if (!state.signedIn) return reply({}, 401);
+    if (path.startsWith('admin/') ? !state.adminSignedIn : !state.signedIn) return reply({}, 401);
     if (path === 'account')
       return reply({
         profile: { ...state.user, phone: null, createdAt: '2026-10-07T00:00:00Z' },
@@ -163,6 +178,11 @@ export async function mockApi(
       return reply({ verified: state.paymentVerified, orderId: 'order-1' });
     }
     if (path.startsWith('admin/') && state.user.role !== 'ADMIN') return reply({}, 403);
+    if (path === 'admin/access')
+      return reply({
+        role: 'ADMIN',
+        permissions: ['dashboard', 'products', 'orders', 'inventory', 'customers'],
+      });
     if (path === 'admin/dashboard')
       return reply({ revenue: '2499.00', currency: 'INR', orders: 1, customers: 1, lowStock: 0 });
     if (path === 'admin/products' && method === 'POST') {
@@ -181,8 +201,17 @@ export async function mockApi(
       return reply(target);
     }
     if (path === 'admin/orders') return reply({ data: state.orders, page: 1, limit: 20 });
+    if (path === 'admin/orders/order-1' && method === 'GET')
+      return reply({
+        ...state.orders[0],
+        fulfillmentStatus: 'SHIPPED',
+        items: [],
+        customer: { name: state.user.name, email: state.user.email },
+        tracking: { carrier: 'Test Courier', trackingNumber: 'TEST-123' },
+      });
     if (path === 'admin/orders/order-1' && method === 'PATCH') {
-      state.orders[0].status = body?.status as Order['status'];
+      state.orders[0].status =
+        body?.fulfillmentStatus === 'DELIVERED' ? 'FULFILLED' : (body?.status as Order['status']);
       return reply(state.orders[0]);
     }
     if (path === 'wishlist') return reply([]);

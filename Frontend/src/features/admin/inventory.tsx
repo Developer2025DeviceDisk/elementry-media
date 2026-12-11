@@ -7,6 +7,7 @@ import { Pagination } from '@/components/common/pagination';
 import { FeatureUnavailable, LoadingSpinner, ErrorState } from '@/components/common/states';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import Link from 'next/link';
 export function AdminInventory() {
   const [page, setPage] = useState(1);
   const { data, isLoading, isFetching, error, refetch } = useGetAdminProductsQuery(
@@ -17,6 +18,9 @@ export function AdminInventory() {
   if (!env.admin) return <FeatureUnavailable title="Inventory management" />;
   return (
     <>
+      <Link className="mb-5 block text-primary underline" href="/admin/inventory-history">
+        View stock transaction history
+      </Link>
       {updating.error && <ErrorState error={updating.error} />}
       {isLoading ? (
         <LoadingSpinner />
@@ -38,12 +42,30 @@ export function AdminInventory() {
                   onSubmit={(event) => {
                     event.preventDefault();
                     const stock = Number(new FormData(event.currentTarget).get('stock'));
+                    const variantId = String(
+                      new FormData(event.currentTarget).get('variantId') || '',
+                    );
                     if (Number.isInteger(stock) && stock >= 0)
-                      void update({ id: row.id, stock })
+                      void update({ id: row.id, stock, ...(variantId ? { variantId } : {}) })
                         .unwrap()
                         .catch(() => undefined);
                   }}
                 >
+                  {!!row.variants?.length && (
+                    <select
+                      required
+                      name="variantId"
+                      aria-label={`Variation for ${row.name}`}
+                      className="max-w-40 rounded-lg border p-2"
+                    >
+                      <option value="">Select variation</option>
+                      {row.variants.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.name} ({v.stock})
+                        </option>
+                      ))}
+                    </select>
+                  )}
                   <Input
                     name="stock"
                     type="number"

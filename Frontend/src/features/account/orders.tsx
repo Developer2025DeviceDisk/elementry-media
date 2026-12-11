@@ -32,6 +32,11 @@ export function CustomerOrderCard({ order }: { order: CustomerOrder }) {
         <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium capitalize">
           {statusLabel(order.status)}
         </span>
+        {order.fulfillmentStatus && (
+          <span className="text-sm capitalize">
+            Fulfillment: {statusLabel(order.fulfillmentStatus)}
+          </span>
+        )}
         <p className="font-semibold">{money(order.total, order.currency)}</p>
       </div>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
@@ -125,6 +130,7 @@ export function TrackingTimeline({ order }: { order: CustomerOrder }) {
 }
 export function AccountOrderDetail({ id }: { id: string }) {
   const { data, isLoading, error, refetch } = useGetCustomerOrderQuery(id, {
+    refetchOnMountOrArgChange: true,
     pollingInterval: 30000,
     skipPollingIfUnfocused: true,
   });

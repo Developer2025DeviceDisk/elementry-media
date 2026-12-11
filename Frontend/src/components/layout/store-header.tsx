@@ -11,6 +11,8 @@ import { Brand } from './brand';
 import { env } from '@/config/env';
 import { Search } from 'lucide-react';
 import { ContactStrip } from './contact-strip';
+import { useStoreContent } from './content-provider';
+import type { MenuItem } from '@/types/content';
 const links = [
   { label: 'Home', href: '/' },
   { label: 'Shop', href: '/products' },
@@ -22,6 +24,10 @@ const links = [
   { label: 'Contact', href: '/#contact' },
 ];
 export function StoreHeader() {
+  const content = useStoreContent();
+  const navigation: MenuItem[] = content?.menus.length
+    ? content.menus.flatMap((m) => m.items)
+    : links.map((l) => ({ ...l, children: [] }));
   const dispatch = useAppDispatch();
   const open = useAppSelector((state) => state.ui.sidebarOpen);
   const expired = useAppSelector((state) => state.auth.sessionExpired);
@@ -34,12 +40,31 @@ export function StoreHeader() {
         <div className="container flex h-20 items-center justify-between gap-3 md:gap-6">
           <Brand />
           <nav aria-label="Main" className="hidden items-center gap-4 text-sm font-medium xl:flex">
-            {links.map(({ label, href }) => (
-              <Link key={href} href={href} className="py-2 transition-colors hover:text-primary">
-                {label}
-              </Link>
-            ))}
-            {user?.role === 'ADMIN' && <Link href="/admin">Admin</Link>}
+            {navigation.map(({ label, href, children }) =>
+              children.length ? (
+                <details key={href} className="relative">
+                  <summary className="cursor-pointer py-2">{label}</summary>
+                  <div className="absolute top-full left-0 z-50 min-w-52 rounded-xl border bg-background p-3 shadow-lg">
+                    <Link className="block rounded-lg p-2 hover:bg-accent" href={href}>
+                      {label}
+                    </Link>
+                    {children.map((c) => (
+                      <Link
+                        key={c.href}
+                        className="block rounded-lg p-2 hover:bg-accent"
+                        href={c.href}
+                      >
+                        {c.label}
+                      </Link>
+                    ))}
+                  </div>
+                </details>
+              ) : (
+                <Link key={href} href={href} className="py-2 transition-colors hover:text-primary">
+                  {label}
+                </Link>
+              ),
+            )}
           </nav>
           <div className="flex items-center gap-1">
             <form
@@ -122,16 +147,18 @@ export function StoreHeader() {
             aria-label="Mobile"
             className="container flex flex-col gap-4 pb-5 xl:hidden"
           >
-            {links.map(({ label, href }) => (
-              <Link
-                key={href}
-                href={href}
-                onClick={() => dispatch(closeSidebar())}
-                className="rounded-lg px-3 py-2 font-medium transition-colors hover:bg-accent hover:text-primary"
-              >
-                {label}
-              </Link>
-            ))}
+            {navigation
+              .flatMap((item) => [item, ...item.children.map((c) => ({ ...c, children: [] }))])
+              .map(({ label, href }) => (
+                <Link
+                  key={href}
+                  href={href}
+                  onClick={() => dispatch(closeSidebar())}
+                  className="rounded-lg px-3 py-2 font-medium transition-colors hover:bg-accent hover:text-primary"
+                >
+                  {label}
+                </Link>
+              ))}
             <Link
               href="/account/wishlist"
               onClick={() => dispatch(closeSidebar())}

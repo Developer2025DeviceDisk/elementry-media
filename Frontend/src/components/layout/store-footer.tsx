@@ -1,7 +1,51 @@
+'use client';
 import Link from 'next/link';
+import { useStoreContent } from './content-provider';
 import { Brand } from './brand';
 import { contact } from '@/lib/constants/company';
 export function StoreFooter() {
+  const content = useStoreContent();
+  const settings = content?.settings[0];
+  if (settings)
+    return (
+      <footer className="footer-theme border-t bg-secondary text-secondary-foreground">
+        <div className="container grid gap-10 py-16 sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <Brand />
+            <p className="mt-4 text-sm text-muted-foreground">{settings.footerText}</p>
+            <address className="mt-4 whitespace-pre-line text-sm not-italic">
+              {settings.address}
+            </address>
+            <a className="mt-3 block text-sm" href={`mailto:${settings.email}`}>
+              {settings.email}
+            </a>
+            <a className="mt-2 block text-sm" href={`tel:${settings.phone}`}>
+              {settings.phone}
+            </a>
+          </div>
+          {content.footer.map((column) => (
+            <nav key={column.id} aria-label={column.name} className="flex flex-col gap-3 text-sm">
+              <h2 className="font-semibold">{column.name}</h2>
+              {column.items.map((item) => (
+                <Link key={item.href} href={item.href}>
+                  {item.label}
+                </Link>
+              ))}
+            </nav>
+          ))}
+          <nav aria-label="Social media" className="flex flex-col gap-3 text-sm">
+            {content.socials.map((s) => (
+              <a key={s.id} href={s.url} target="_blank" rel="noreferrer">
+                {s.name}
+              </a>
+            ))}
+          </nav>
+        </div>
+        <div className="container border-t py-5 text-xs">
+          © {new Date().getFullYear()} {settings.name}
+        </div>
+      </footer>
+    );
   return (
     <footer className="footer-theme border-t bg-secondary text-secondary-foreground">
       <div className="container grid gap-10 py-16 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1.3fr]">

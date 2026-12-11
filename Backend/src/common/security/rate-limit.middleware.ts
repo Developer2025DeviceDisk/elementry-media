@@ -20,7 +20,7 @@ export class RateLimitMiddleware implements NestMiddleware {
     let path: string;
     try { path = decodeURIComponent(req.path); }
     catch { return next(new HttpException('Invalid request path', HttpStatus.BAD_REQUEST)); }
-    const auth = /^\/api\/v1\/auth\/(login|register)\/?$/i.test(path) && req.method === 'POST';
+    const auth = /^\/api\/v1\/auth\/(login|admin\/login|register|forgot-password|reset-password)\/?$/i.test(path) && req.method === 'POST';
     const max = this.config.get(auth ? 'AUTH_RATE_LIMIT_MAX' : 'RATE_LIMIT_MAX', { infer: true });
     const window = this.config.get('RATE_LIMIT_WINDOW_SECONDS', { infer: true });
     const ip = createHash('sha256').update(req.ip || req.socket.remoteAddress || 'unknown').digest('hex');

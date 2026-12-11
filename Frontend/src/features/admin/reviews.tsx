@@ -7,6 +7,7 @@ import { Pagination } from '@/components/common/pagination';
 import { FeatureUnavailable, LoadingSpinner, ErrorState } from '@/components/common/states';
 import { ConfirmationDialog } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
+import { useManagementWriteMutation } from '@/store/api/managementApi';
 export function AdminReviews() {
   const [page, setPage] = useState(1);
   const { data, isLoading, isFetching, error, refetch } = useGetAdminReviewsQuery(
@@ -14,10 +15,12 @@ export function AdminReviews() {
     { skip: !env.admin },
   );
   const [remove, removal] = useModerateReviewMutation();
+  const [write, writing] = useManagementWriteMutation();
   if (!env.admin) return <FeatureUnavailable title="Review moderation" />;
   return (
     <>
       {removal.error && <ErrorState error={removal.error} />}
+      {writing.error && <ErrorState error={writing.error} />}
       {isLoading ? (
         <LoadingSpinner />
       ) : error ? (
@@ -34,20 +37,54 @@ export function AdminReviews() {
               key: 'action',
               header: 'Actions',
               cell: (row) => (
-                <ConfirmationDialog
-                  title="Remove this review?"
-                  description="The review will be removed from the product page."
-                  disabled={removal.isLoading}
-                  onConfirm={() => {
-                    void remove(row.id)
-                      .unwrap()
-                      .catch(() => undefined);
-                  }}
-                >
-                  <Button variant="outline" size="sm">
-                    Remove
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={writing.isLoading}
+                    onClick={() =>
+                      void write({
+                        path: `admin/reviews/${row.id}`,
+                        method: 'PATCH',
+                        body: { status: 'APPROVED' },
+                      })
+                        .unwrap()
+                        .catch(() => undefined)
+                    }
+                  >
+                    Approve
                   </Button>
-                </ConfirmationDialog>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={writing.isLoading}
+                    onClick={() =>
+                      void write({
+                        path: `admin/reviews/${row.id}`,
+                        method: 'PATCH',
+                        body: { status: 'REJECTED' },
+                      })
+                        .unwrap()
+                        .catch(() => undefined)
+                    }
+                  >
+                    Reject
+                  </Button>
+                  <ConfirmationDialog
+                    title="Remove this review?"
+                    description="The review will be removed from the product page."
+                    disabled={removal.isLoading}
+                    onConfirm={() => {
+                      void remove(row.id)
+                        .unwrap()
+                        .catch(() => undefined);
+                    }}
+                  >
+                    <Button variant="outline" size="sm">
+                      Remove
+                    </Button>
+                  </ConfirmationDialog>
+                </div>
               ),
             },
           ]}

@@ -2,7 +2,8 @@ export interface User {
   id: string;
   name: string;
   email: string;
-  role: 'CUSTOMER' | 'ADMIN';
+  role:
+    'CUSTOMER' | 'ADMIN' | 'SUPER_ADMIN' | 'PRODUCT_MANAGER' | 'ORDER_MANAGER' | 'CONTENT_MANAGER';
 }
 export interface Credentials {
   email: string;

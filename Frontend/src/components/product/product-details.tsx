@@ -38,7 +38,8 @@ export function ProductDetails({ product }: { product: Product }) {
         <StockStatus stock={product.stock} availability={product.availability} />
       </div>
       <p className="my-8 leading-relaxed whitespace-pre-line text-muted-foreground">
-        {product.description?.split('\n\n')[0] ??
+        {product.shortDescription ||
+          product.description?.split('\n\n')[0] ||
           'Contact our team for equipment specifications and configuration advice.'}
       </p>
       <ProductActions product={product} />

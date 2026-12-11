@@ -33,12 +33,20 @@ export function SearchSuggestions({ query }: { query: string }) {
 }
 export function SearchBar({ initialQuery = '' }: { initialQuery?: string }) {
   const [query, setQuery] = useState(initialQuery);
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const router = useRouter();
   return (
     <form
       role="search"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setSuggestionsOpen(false);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') setSuggestionsOpen(false);
+      }}
       onSubmit={(event) => {
         event.preventDefault();
+        setSuggestionsOpen(false);
         if (env.search) router.push(`/search?q=${encodeURIComponent(query.trim())}`);
       }}
       className="relative flex gap-2"
@@ -50,7 +58,11 @@ export function SearchBar({ initialQuery = '' }: { initialQuery?: string }) {
         id="product-search"
         type="search"
         value={query}
-        onChange={(event) => setQuery(event.target.value)}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          setSuggestionsOpen(true);
+        }}
+        onFocus={() => setSuggestionsOpen(true)}
         placeholder="Search the collection…"
         autoComplete="off"
         disabled={!env.search}
@@ -58,7 +70,7 @@ export function SearchBar({ initialQuery = '' }: { initialQuery?: string }) {
       <Button aria-label="Search products" disabled={!env.search}>
         <Search className="size-4" />
       </Button>
-      <SearchSuggestions query={query} />
+      {suggestionsOpen && <SearchSuggestions query={query} />}
     </form>
   );
 }

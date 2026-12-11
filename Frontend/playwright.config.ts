@@ -9,6 +9,8 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   workers: 1,
+  // Next dev compiles cold routes on demand, especially during full-suite runs.
+  expect: { timeout: 15000 },
   reporter: [['list'], ['html', { open: 'never' }]],
   use: { baseURL: webOrigin, trace: 'retain-on-failure' },
   projects: [

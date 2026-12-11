@@ -58,7 +58,10 @@ describe('MongoDB persistence integration (no Redis required)', () => {
         await mongo.orders.deleteMany({ _id: orderId });
         await mongo.users.deleteMany({ email: { $in: [email, httpEmail] } });
         await mongo.products.deleteMany({ _id: { $in: ids } });
-      } finally { await mongo.onModuleDestroy(); }
+      } finally {
+        if (mongo.db.databaseName === database && /^elementry_test_[a-f0-9]{16}$/.test(database)) await mongo.db.dropDatabase();
+        await mongo.onModuleDestroy();
+      }
     }
   });
 
@@ -156,7 +159,8 @@ describe('MongoDB persistence integration (no Redis required)', () => {
   });
   transactionTest('imports atomically into an empty replica-set database and rolls back invalid writes', async () => {
     const destination = mongo.client.db(`elementry_test_import_${randomUUID().slice(0, 8)}`);
-    await setupMongoSchema(destination);
+    try { await setupMongoSchema(destination); }
+    catch (error) { await destination.dropDatabase(); throw error; }
     const documents = {
       users: [(await mongo.users.findOne({ _id: userId }))!],
       products: [(await mongo.products.findOne({ _id: ids[1] }))!],
@@ -174,7 +178,7 @@ describe('MongoDB persistence integration (no Redis required)', () => {
       await cleanup();
       await expect(importLegacyDocuments(mongo.client, destination, { ...documents, products: [{ ...documents.products[0], price: Decimal128.fromString('-1') }] })).rejects.toMatchObject({ code: 121 });
       for (const name of Object.keys(documents)) expect(await destination.collection(name).countDocuments()).toBe(0);
-    } finally { await cleanup(); }
+    } finally { await cleanup(); await destination.dropDatabase(); }
   });
   it('fails closed at startup when database setup is missing', async () => {
     const uninitialized = new MongoDbService(new ConfigService({ MONGODB_URI: process.env.TEST_MONGODB_URI, MONGODB_DATABASE: `elementry_test_${randomUUID().slice(0, 8)}` }) as ConfigService<Environment, true>);

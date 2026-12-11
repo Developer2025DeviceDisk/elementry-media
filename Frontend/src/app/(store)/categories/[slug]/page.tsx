@@ -16,9 +16,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   try {
     const category = await getCategory(slug);
     return {
-      title: category.name,
-      description: category.description,
-      alternates: { canonical: `/categories/${category.slug}` },
+      title: category.seo?.title || category.name,
+      description: category.seo?.description || category.description,
+      keywords: category.seo?.keywords,
+      openGraph: category.seo?.image ? { images: [category.seo.image] } : undefined,
+      alternates: { canonical: category.seo?.canonical || `/categories/${category.slug}` },
     };
   } catch {
     return { title: 'Category unavailable', robots: { index: false } };

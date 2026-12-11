@@ -1,5 +1,5 @@
 import { baseApi } from './baseApi';
-import { clearSession, setCsrfToken } from '@/store/slices/authSlice';
+import { clearSession, setCsrfToken, setAdminCsrfToken } from '@/store/slices/authSlice';
 import { resetCheckout } from '@/store/slices/checkoutSlice';
 import { closeCart } from '@/store/slices/cartSlice';
 import type { AuthResponse, Credentials, Registration, SessionResponse, User } from '@/types/auth';
@@ -10,15 +10,27 @@ export const authApi = baseApi.injectEndpoints({
       query: () => 'auth/me',
       providesTags: ['User'],
     }),
-    login: build.mutation<AuthResponse, Credentials>({
-      query: (body) => ({ url: 'auth/login', method: 'POST', body }),
-      async onQueryStarted(_, { dispatch, queryFulfilled }) {
+    getAdminUser: build.query<SessionResponse, void>({
+      query: () => 'auth/admin/me',
+      providesTags: ['User'],
+    }),
+    login: build.mutation<AuthResponse, Credentials & { admin?: boolean }>({
+      query: ({ admin, ...body }) => ({
+        url: admin ? 'auth/admin/login' : 'auth/login',
+        method: 'POST',
+        body,
+      }),
+      async onQueryStarted({ admin }, { dispatch, queryFulfilled }) {
         try {
           const { data } = await queryFulfilled;
           dispatch(baseApi.util.resetApiState());
-          dispatch(resetCheckout());
-          dispatch(setCsrfToken(data.csrfToken));
-          dispatch(authApi.util.upsertQueryData('getCurrentUser', undefined, { user: data.user }));
+          if (!admin) dispatch(resetCheckout());
+          dispatch(admin ? setAdminCsrfToken(data.csrfToken) : setCsrfToken(data.csrfToken));
+          dispatch(
+            authApi.util.upsertQueryData(admin ? 'getAdminUser' : 'getCurrentUser', undefined, {
+              user: data.user,
+            }),
+          );
         } catch {
           /* The form displays the sanitized API error. */
         }
@@ -52,6 +64,18 @@ export const authApi = baseApi.injectEndpoints({
         }
       },
     }),
+    adminLogout: build.mutation<void, void>({
+      query: () => ({ url: 'auth/admin/logout', method: 'POST' }),
+      async onQueryStarted(_, { dispatch, queryFulfilled }) {
+        try {
+          await queryFulfilled;
+          dispatch(baseApi.util.resetApiState());
+          dispatch(clearSession());
+        } catch {
+          /* Preserve the admin session when logout fails. */
+        }
+      },
+    }),
     // The current backend renews sessions through its rolling HttpOnly cookie.
     refreshSession: build.query<SessionResponse, void>({
       query: () => 'auth/me',
@@ -71,6 +95,8 @@ export const authApi = baseApi.injectEndpoints({
 });
 export const {
   useGetCurrentUserQuery,
+  useGetAdminUserQuery,
+  useAdminLogoutMutation,
   useLoginMutation,
   useRegisterMutation,
   useLogoutMutation,

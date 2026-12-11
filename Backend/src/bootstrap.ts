@@ -11,6 +11,7 @@ import { Environment } from './config/environment';
 import { RedisService } from './infrastructure/redis/redis.service';
 import { RateLimitMiddleware } from './common/security/rate-limit.middleware';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
+import { isAdminPath, sessionCookieName } from './common/security/panel-session';
 
 export function configureApp(app: NestExpressApplication) {
   const config = app.get(ConfigService<Environment, true>);
@@ -32,6 +33,8 @@ export function configureApp(app: NestExpressApplication) {
   app.enableCors({ origin: config.get('APP_ORIGINS', { infer: true }), credentials: true, methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'], allowedHeaders: ['Content-Type', 'X-CSRF-Token'], exposedHeaders: ['X-Request-Id', 'Retry-After'], maxAge: 600 });
   // Limit before parsing bodies, loading sessions, or expensive password hashing.
   app.use(limiter.use.bind(limiter));
+  app.use('/api/v1/admin/uploads', json({ limit: '7mb' }));
+  app.use('/api/v1/admin', json({ limit: '256kb' }));
   app.use(json({ limit: '32kb' }));
   app.use(urlencoded({ extended: false, limit: '32kb' }));
   // Sanitize parser errors before Nest maps SyntaxError to an HTTP exception:
@@ -44,18 +47,20 @@ export function configureApp(app: NestExpressApplication) {
     }
     next(error);
   });
-  const sessionMiddleware = session({
-    store: new RedisStore({ client: redis.client, prefix: redis.key('session:') }),
-    name: production ? '__Host-sid' : 'sid',
+  const makeSession = (admin: boolean) => session({
+    store: new RedisStore({ client: redis.client, prefix: redis.key(admin ? 'admin-session:' : 'session:') }),
+    name: sessionCookieName(production, admin),
     secret: config.get('SESSION_SECRET', { infer: true }),
     resave: false,
     saveUninitialized: false,
     rolling: true,
     cookie: { httpOnly: true, secure: production, sameSite: config.get('COOKIE_SAME_SITE', { infer: true }), path: '/', maxAge: config.get('SESSION_TTL_SECONDS', { infer: true }) * 1000 },
   });
+  const customerSession = makeSession(false);
+  const adminSession = makeSession(true);
   app.use((req: Request, res: Response, next: NextFunction) => {
     if (req.path === '/api/v1/health/live' || req.path === '/api/v1/health/ready') return next();
-    sessionMiddleware(req, res, next);
+    (isAdminPath(req.path) ? adminSession : customerSession)(req, res, next);
   });
   app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true, forbidUnknownValues: true, validationError: { target: false, value: false } }));
   app.useGlobalFilters(new HttpExceptionFilter());

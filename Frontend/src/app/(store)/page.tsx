@@ -14,8 +14,13 @@ import { CompanyNetwork } from '@/components/home/company-network';
 import { Testimonials } from '@/components/home/testimonials';
 import { BlogSection } from '@/components/home/blog-section';
 import { ProductVideos } from '@/components/product/product-videos';
+import { getStoreContent } from '@/lib/api/content.server';
+import { ManagedHome } from '@/components/home/managed-home';
 
-export const metadata: Metadata = { alternates: { canonical: '/' } };
+export async function generateMetadata(): Promise<Metadata> {
+  const settings = (await getStoreContent())?.settings[0];
+  return { alternates: { canonical: settings?.seo?.canonical || '/' } };
+}
 const values = [
   {
     icon: Users,
@@ -59,6 +64,8 @@ const faqs = [
 ];
 export default async function HomePage() {
   await connection();
+  const content = await getStoreContent();
+  if (content?.homepageConfigured) return <ManagedHome content={content} products={[]} />;
   const catalog = await getCatalog(1, 8)
     .then((data) => ({ data, error: undefined }))
     .catch((error: unknown) => ({ data: undefined, error }));

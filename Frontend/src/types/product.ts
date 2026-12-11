@@ -25,17 +25,40 @@ export interface Product {
   categoryId?: string;
   rating?: number;
   variants?: ProductVariant[];
+  flags?: string[];
+  tags?: string[];
+  shortDescription?: string;
+  lowStockThreshold?: number;
+  dimensions?: string;
+  weight?: string;
+  material?: string;
+  seo?: {
+    title?: string;
+    description?: string;
+    keywords?: string;
+    image?: string;
+    canonical?: string;
+  };
 }
 export interface ProductVariant {
   id: string;
   name: string;
   stock: number;
+  sku?: string;
+  attributes?: { name: string; value: string }[];
 }
 export interface Category {
   id: string;
   name: string;
   slug: string;
   description?: string;
+  seo?: {
+    title?: string;
+    description?: string;
+    keywords?: string;
+    image?: string;
+    canonical?: string;
+  };
 }
 export interface ProductQuery extends PageParams {
   q?: string;

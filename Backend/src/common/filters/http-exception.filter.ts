@@ -10,9 +10,11 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const request = host.switchToHttp().getRequest<Request>();
     let status = 500;
     let message: string | string[] = 'Internal server error';
+    let validationIssues: { field: string; message: string }[] | undefined;
     if (error instanceof HttpException) {
       status = error.getStatus();
       const body = error.getResponse();
+      if (status === 400 && typeof body === 'object' && 'validationIssues' in body && Array.isArray(body.validationIssues)) validationIssues = body.validationIssues;
       message = typeof body === 'string' ? body : (body as { message?: string | string[] }).message ?? error.message;
     } else if (error instanceof MongoServerError) {
       if (error.code === 11000) { status = 409; message = 'Resource already exists'; }
@@ -22,6 +24,6 @@ export class HttpExceptionFilter implements ExceptionFilter {
       if (error.type === 'entity.too.large') { status = 413; message = 'Request body too large'; }
     }
     if (status >= 500) this.logger.error({ requestId: request.id, errorType: error instanceof Error ? error.name : 'UnknownError' }, 'Request failed');
-    response.status(status).json({ statusCode: status, message, requestId: request.id, timestamp: new Date().toISOString() });
+    response.status(status).json({ statusCode: status, message, ...(validationIssues ? { validationIssues } : {}), requestId: request.id, timestamp: new Date().toISOString() });
   }
 }

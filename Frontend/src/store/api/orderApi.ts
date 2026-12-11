@@ -2,8 +2,13 @@ import { baseApi } from './baseApi';
 import type { CreateOrder } from '@/types/order';
 import type { CustomerOrder, CustomerReturn } from '@/types/account';
 import type { PageParams, PageResult } from '@/types/common';
+import type { Cart } from '@/types/cart';
 export const orderApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
+    checkoutQuote: build.mutation<
+      Cart & { quoteHash: string; codEnabled: boolean },
+      Pick<CreateOrder, 'address' | 'shippingMethod'>
+    >({ query: (body) => ({ url: 'checkout/quote', method: 'POST', body }) }),
     getOrders: build.query<PageResult<CustomerOrder>, PageParams>({
       query: (params) => ({ url: 'orders', params }),
       providesTags: (result) => [
@@ -42,6 +47,7 @@ export const orderApi = baseApi.injectEndpoints({
 });
 export const {
   useGetOrdersQuery,
+  useCheckoutQuoteMutation,
   useGetOrderByIdQuery,
   useCreateOrderMutation,
   useCancelOrderMutation,

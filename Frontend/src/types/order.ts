@@ -12,4 +12,5 @@ export interface CreateOrder {
   address: Address;
   shippingMethod: string;
   idempotencyKey: string;
+  quoteHash?: string;
 }
