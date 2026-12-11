@@ -5,6 +5,8 @@ Updated on 11 December 2026 at the user's request.
 Frontend: `https://elementry-media-indol.vercel.app`
 API: `https://elementry-media.onrender.com/api/v1`
 
+**Latest session fix:** browser API requests now go to `https://elementry-media-indol.vercel.app/api/v1/...` through a Next.js rewrite to Render. Cookies are first-party on Vercel. Keep `NEXT_PUBLIC_API_URL` pointing to the absolute Render API URL and redeploy the frontend. Server catalog reads continue to access Render directly. The former direct-cross-site cookie requirements below apply only to clients that still call Render from another site. See [the verified login/session fix](admin-session-fix.md).
+
 ## Current implementation
 
 - CORS accepts every requesting origin and permits credentials. The response reflects the requesting origin; it does not send the literal `*`, which browsers reject for credentialed requests. Requested preflight headers are reflected as well.

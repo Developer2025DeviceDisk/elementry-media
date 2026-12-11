@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:3001. The frontend defaults to the deployed Render backend at `https://elementry-media.onrender.com/api/v1`. To use a local NestJS backend instead, set `NEXT_PUBLIC_API_URL=http://localhost:4000/api/v1` in `.env.local` and start the backend and its dependencies separately. Add `http://localhost:3001` to that backend's `APP_ORIGINS`. Frontend environment files contain public URLs and capability switches only. Never copy `Backend/.env` into this directory. Restart Next.js after changing public environment variables; production values are embedded at build time.
+Open http://localhost:3001. Browser API requests use `/api/v1` on the frontend host so customer/admin session cookies stay first-party. Next.js proxies those requests to `NEXT_PUBLIC_API_URL`; server catalog reads use that upstream directly. The default upstream is `https://elementry-media.onrender.com/api/v1`. For a local backend, set `NEXT_PUBLIC_API_URL=http://localhost:4000/api/v1` in `.env.local` and start its dependencies separately. Keep this setting an absolute backend URL, not `/api/v1` or the frontend URL. Frontend environment files contain public URLs and capability switches only. Never copy `Backend/.env` into this directory. Restart/rebuild Next.js after changes; production configuration is embedded at build time.
 
 ```powershell
 npm run typecheck
@@ -57,7 +57,7 @@ The resolved public site URL is embedded in both server and browser code.
 
 An omitted or blank `NEXT_PUBLIC_API_URL` uses
 `https://elementry-media.onrender.com/api/v1`. The resolved URL is embedded in both
-server and browser code, including catalog and account requests through RTK Query.
+the server catalog and same-origin proxy target. Browser RTK Query requests use the frontend's `/api/v1` path; they do not fetch the Render origin directly. See [the admin session fix](../docs/admin-session-fix.md).
 An explicit value overrides this default for local development, previews, or a
 different backend. Remove or replace any old localhost value in Vercel settings.
 The frontend deployment does not deploy the backend or its database/Redis services.

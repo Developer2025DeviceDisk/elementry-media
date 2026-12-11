@@ -32,6 +32,7 @@ const errors = [];
 function passed(message) { checks.push(message); console.log(`PASS: ${message}`); }
 function monitor(page) {
   page.on('request', request => {
+    if (request.url().startsWith(api)) errors.push('Browser bypassed the same-origin API proxy');
     if (/\/auth\/(?:admin\/)?csrf(?:\?|$)/.test(request.url())) errors.push('Frontend unexpectedly requested CSRF bootstrap');
     if (request.headers()['x-csrf-token']) errors.push('Frontend unexpectedly sent a CSRF token');
   });

@@ -6,9 +6,10 @@ import {
   type FetchBaseQueryError,
 } from '@reduxjs/toolkit/query/react';
 import { env } from '@/config/env';
+import { apiTransportBaseUrl } from '@/config/api-transport';
 import { sessionExpired, adminSessionExpired } from '@/store/slices/authSlice';
 const rawQuery = fetchBaseQuery({
-  baseUrl: env.apiUrl ? `${env.apiUrl.replace(/\/$/, '')}/` : undefined,
+  baseUrl: apiTransportBaseUrl(env.apiUrl, typeof window !== 'undefined'),
   credentials: 'include',
   timeout: 15000,
   prepareHeaders(headers) {

@@ -1,10 +1,13 @@
 import type { NextConfig } from 'next';
 import { resolveAppUrl } from './src/config/app-url';
 
+const backendApiUrl = (
+  process.env.NEXT_PUBLIC_API_URL?.trim() || 'https://elementry-media.onrender.com/api/v1'
+).replace(/\/$/, '');
+
 const config: NextConfig = {
   env: {
-    NEXT_PUBLIC_API_URL:
-      process.env.NEXT_PUBLIC_API_URL?.trim() || 'https://elementry-media.onrender.com/api/v1',
+    NEXT_PUBLIC_API_URL: backendApiUrl,
     NEXT_PUBLIC_WHATSAPP_NUMBER: process.env.NEXT_PUBLIC_WHATSAPP_NUMBER?.trim() || '919015747301',
     NEXT_PUBLIC_APP_URL: resolveAppUrl({
       appUrl: process.env.NEXT_PUBLIC_APP_URL,
@@ -21,6 +24,10 @@ const config: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
   turbopack: { root: process.cwd() },
+  async rewrites() {
+    // Proxy Cookie and Set-Cookie on the frontend origin instead of using cross-site fetch.
+    return [{ source: '/api/v1/:path*', destination: `${backendApiUrl}/:path*` }];
+  },
   async headers() {
     return [
       {

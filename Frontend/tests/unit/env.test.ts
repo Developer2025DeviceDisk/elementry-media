@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resolveAppUrl } from '@/config/app-url';
+import { apiTransportBaseUrl } from '@/config/api-transport';
 
 const publicVariables = [
   'NEXT_PUBLIC_API_URL',
@@ -17,6 +18,22 @@ afterEach(() => {
 });
 
 describe('deployment environment', () => {
+  it('keeps browser sessions on the frontend origin and server reads on the upstream origin', () => {
+    expect(apiTransportBaseUrl('https://api.example/api/v1', true)).toBe('/api/v1/');
+    expect(apiTransportBaseUrl('https://api.example/api/v1/', false)).toBe(
+      'https://api.example/api/v1/',
+    );
+    expect(apiTransportBaseUrl(undefined, true)).toBeUndefined();
+  });
+  it('proxies API paths to the same backend used by server catalog requests', async () => {
+    vi.resetModules();
+    vi.stubEnv('NEXT_PUBLIC_API_URL', ' https://backend.example/api/v1/ ');
+    const { default: config } = await import('../../next.config');
+    expect(config.env?.NEXT_PUBLIC_API_URL).toBe('https://backend.example/api/v1');
+    expect(await config.rewrites?.()).toEqual([
+      { source: '/api/v1/:path*', destination: 'https://backend.example/api/v1/:path*' },
+    ]);
+  });
   it.each([undefined, '', '  '])('loads without public configuration (%s)', async (value) => {
     vi.resetModules();
     publicVariables.forEach((name) => vi.stubEnv(name, value));
