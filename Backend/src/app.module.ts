@@ -9,7 +9,6 @@ import { ProductsModule } from './modules/products/products.module';
 import { HealthModule } from './modules/health/health.module';
 import { AccountModule } from './modules/account/account.module';
 import { AdminModule } from './modules/admin/admin.module';
-import { CsrfGuard } from './common/security/csrf.guard';
 import { SessionGuard } from './common/security/session.guard';
 import { RateLimitMiddleware } from './common/security/rate-limit.middleware';
 
@@ -30,6 +29,6 @@ import { RateLimitMiddleware } from './common/security/rate-limit.middleware';
     }),
     InfrastructureModule, AuthModule, ProductsModule, HealthModule, AccountModule, AdminModule,
   ],
-  providers: [RateLimitMiddleware, { provide: APP_GUARD, useClass: CsrfGuard }, { provide: APP_GUARD, useClass: SessionGuard }],
+  providers: [RateLimitMiddleware, { provide: APP_GUARD, useClass: SessionGuard }],
 })
 export class AppModule {}

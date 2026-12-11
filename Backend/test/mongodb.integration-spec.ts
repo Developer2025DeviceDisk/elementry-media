@@ -208,7 +208,7 @@ describe('MongoDB persistence integration (no Redis required)', () => {
       await app.init();
       const agent = request.agent(app.getHttpServer());
       await agent.get('/api/v1/auth/me').expect(401);
-      await agent.post('/api/v1/auth/register').send({}).expect(403);
+      await agent.post('/api/v1/auth/register').send({}).expect(400);
       const csrf = await agent.get('/api/v1/auth/csrf').expect(200);
       const dto = { email: httpEmail, password, name: 'HTTP Atlas User' };
       await agent.post('/api/v1/auth/register').set('X-CSRF-Token', csrf.body.csrfToken).send({ ...dto, role: 'ADMIN' }).expect(400);

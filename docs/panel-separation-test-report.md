@@ -1,5 +1,7 @@
 # Customer and admin panel separation
 
+Current policy update: CSRF enforcement and frontend token bootstrapping were subsequently removed, and credentialed CORS now accepts every origin, at the user's explicit request. The separate login cookies, Redis session namespaces, frontend stores and role permissions documented here remain active. Earlier CSRF/origin protections in this report describe the policy before that change; see [current production policy](production-cors.md).
+
 Verified locally on 11 December 2026. See [the earlier project audit](project-test-report.md) for broader feature coverage and production limitations.
 
 ## Changes

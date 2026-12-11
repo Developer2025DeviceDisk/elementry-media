@@ -160,12 +160,12 @@ describe("Admin and COD integration with real MongoDB / Redis", () => {
       if (app) await app.close();
     }
   });
-  it("protects every admin write with session, role and CSRF checks", async () => {
+  it("protects admin writes with session and role checks while allowing token-free requests", async () => {
     await request(app.getHttpServer())
       .get("/api/v1/admin/products")
       .expect(401);
     await customer.get("/api/v1/admin/products").expect(401);
-    await owner.post("/api/v1/admin/products").send(product).expect(403);
+    await owner.post("/api/v1/admin/products").send({ ...product, price: '-1' }).expect(400);
     await content
       .post("/api/v1/admin/products")
       .set("X-CSRF-Token", contentToken)
@@ -514,7 +514,7 @@ describe("Admin and COD integration with real MongoDB / Redis", () => {
           "base64",
         ),
       })
-      .expect(403);
+      .expect(401);
     await owner
       .post("/api/v1/admin/uploads")
       .set("X-CSRF-Token", ownerToken)
@@ -724,7 +724,7 @@ describe("Admin and COD integration with real MongoDB / Redis", () => {
     await staff.get('/api/v1/auth/admin/me').expect(401);
     expect((await mongo.users.findOne({ _id: created.id }))!.role).toBe('CONTENT_MANAGER');
   });
-  it('isolates simultaneous customer/admin identities, CSRF tokens, cookies and both logout directions', async () => {
+  it('isolates simultaneous customer/admin identities, cookies and logout without requiring tokens', async () => {
     const browser = request.agent(app.getHttpServer());
     const credentials = { email: `panel-${suffix}@example.com`, name: 'Independent customer', password: 'independent panel password' };
     const token = (await browser.get('/api/v1/auth/csrf').expect(200)).body.csrfToken;
@@ -743,8 +743,9 @@ describe("Admin and COD integration with real MongoDB / Redis", () => {
     const adminCookie = adminLogin.headers['set-cookie'][0].split(';')[0];
     await request(app.getHttpServer()).get('/api/v1/auth/admin/me').set('Cookie', customerCookie.replace(/^sid=/, 'admin-sid=')).expect(401);
     await request(app.getHttpServer()).get('/api/v1/auth/me').set('Cookie', adminCookie.replace(/^admin-sid=/, 'sid=')).expect(401);
-    await browser.patch('/api/v1/account/profile').set('X-CSRF-Token', adminCsrf).send({ name: 'Cross panel', phone: '' }).expect(403);
-    await browser.post('/api/v1/admin/products').set('X-CSRF-Token', customerCsrf).send(product).expect(403);
+    await browser.patch('/api/v1/account/profile').send({ name: 'Token-free customer', phone: '' }).expect(200);
+    const tokenFree = (await browser.post('/api/v1/admin/products').set('Origin', 'https://any-origin.example').send({ ...product, sku: `NO-TOKEN-${suffix}` }).expect(201)).body;
+    await browser.delete(`/api/v1/admin/products/${tokenFree.id}`).expect(200);
     await browser.post('/api/v1/auth/login').set('X-CSRF-Token', customerCsrf)
       .send({ email: `owner-${suffix}@example.com`, password: 'admin integration password' }).expect(401);
     await browser.post('/api/v1/auth/admin/login').set('X-CSRF-Token', adminCsrf).send({ email: credentials.email, password: credentials.password }).expect(401);
@@ -767,8 +768,8 @@ describe("Admin and COD integration with real MongoDB / Redis", () => {
     await owner.post('/api/v1/admin/admins').set('X-CSRF-Token', ownerToken).send({ name: 'Security staff', email, password, role: 'PRODUCT_MANAGER' }).expect(201);
     const token = (await browser.get('/api/v1/auth/admin/csrf').expect(200)).body.csrfToken;
     const admin = await browser.post('/api/v1/auth/admin/login').set('X-CSRF-Token', token).send({ email, password }).expect(200);
-    await browser.post('/api/v1/admin/security/password').set('X-CSRF-Token', registered.body.csrfToken).send({ currentPassword: password, newPassword: 'new administrator password' }).expect(403);
-    const changed = await browser.post('/api/v1/admin/security/password').set('X-CSRF-Token', admin.body.csrfToken).send({ currentPassword: password, newPassword: 'new administrator password' }).expect(204);
+    await browser.post('/api/v1/admin/security/password').send({ currentPassword: password, newPassword: 'short' }).expect(400);
+    const changed = await browser.post('/api/v1/admin/security/password').send({ currentPassword: password, newPassword: 'new administrator password' }).expect(204);
     expect(changed.headers['set-cookie'][0]).toMatch(/^admin-sid=;/);
     await browser.get('/api/v1/auth/admin/me').expect(401);
     expect((await browser.get('/api/v1/auth/me').expect(200)).body.user.id).toBe(registered.body.user.id);

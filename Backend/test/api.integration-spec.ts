@@ -74,20 +74,19 @@ describe('API integration', () => {
   it('protects writes, rotates sessions, rejects role injection, and revokes logout', async () => {
     const agent = request.agent(app.getHttpServer());
     await agent.get('/api/v1/auth/me').expect(401);
-    await agent.post('/api/v1/auth/register').send({}).expect(403);
+    await agent.post('/api/v1/auth/register').send({}).expect(400);
     const csrf = await agent.get('/api/v1/auth/csrf').expect(200);
     const oldCookie = csrf.headers['set-cookie'];
     const dto = { email, name: 'Integration User', password: 'correct horse battery staple' };
     await agent.post('/api/v1/auth/register').set('X-CSRF-Token', csrf.body.csrfToken).send({ ...dto, role: 'ADMIN' }).expect(400);
-    const registered = await agent.post('/api/v1/auth/register').set('X-CSRF-Token', csrf.body.csrfToken).send(dto).expect(201);
+    const registered = await agent.post('/api/v1/auth/register').set('Origin', 'https://any-origin.example').send(dto).expect(201);
     expect(registered.body.user.role).toBe('CUSTOMER');
     registeredId = registered.body.user.id;
     expect(registered.body.user.passwordHash).toBeUndefined();
     expect(registered.headers['set-cookie']).not.toEqual(oldCookie);
     await agent.get('/api/v1/auth/me').expect(200);
-    await agent.post('/api/v1/auth/logout').set('X-CSRF-Token', csrf.body.csrfToken).expect(403);
     const authenticatedCookie = registered.headers['set-cookie'];
-    await agent.post('/api/v1/auth/logout').set('X-CSRF-Token', registered.body.csrfToken).expect(204);
+    await agent.post('/api/v1/auth/logout').expect(204);
     await request(app.getHttpServer()).get('/api/v1/auth/me').set('Cookie', authenticatedCookie).expect(401);
     const nextCsrf = await agent.get('/api/v1/auth/csrf').expect(200);
     await agent.post('/api/v1/auth/login').set('X-CSRF-Token', nextCsrf.body.csrfToken).send({ email, password: dto.password }).expect(200);

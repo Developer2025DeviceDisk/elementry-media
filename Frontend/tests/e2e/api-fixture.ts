@@ -71,8 +71,6 @@ export async function mockApi(
       });
     if (path === 'auth/csrf' || path === 'auth/admin/csrf')
       return reply({ csrfToken: 'test-csrf' });
-    if (!['GET', 'OPTIONS'].includes(method) && !request.headers()['x-csrf-token'])
-      return reply({ message: 'Missing CSRF' }, 403);
     if (path === 'auth/me')
       return reply(state.signedIn ? { user: state.user } : {}, state.signedIn ? 200 : 401);
     if (path === 'auth/admin/me')

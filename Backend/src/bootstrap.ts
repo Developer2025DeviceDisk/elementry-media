@@ -30,7 +30,8 @@ export function configureApp(app: NestExpressApplication) {
     next();
   });
   app.use(helmet());
-  app.enableCors({ origin: config.get('APP_ORIGINS', { infer: true }), credentials: true, methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'], allowedHeaders: ['Content-Type', 'X-CSRF-Token'], exposedHeaders: ['X-Request-Id', 'Retry-After'], maxAge: 600 });
+  // Reflect every requesting origin: a literal '*' cannot be used with credentials.
+  app.enableCors({ origin: true, credentials: true, methods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE', 'OPTIONS'], exposedHeaders: ['X-Request-Id', 'Retry-After'], maxAge: 600 });
   // Limit before parsing bodies, loading sessions, or expensive password hashing.
   app.use(limiter.use.bind(limiter));
   app.use('/api/v1/admin/uploads', json({ limit: '7mb' }));

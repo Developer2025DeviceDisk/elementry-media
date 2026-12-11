@@ -14,6 +14,7 @@ export class AuthController {
 
   @Public()
   @Get(['csrf', 'admin/csrf'])
+  // Compatibility bootstrap for older deployed clients. Tokens are no longer enforced.
   async csrf(@Req() request: Request) {
     request.session.csrfToken ??= randomBytes(32).toString('hex');
     await new Promise<void>((resolve, reject) => request.session.save((error) => error ? reject(error) : resolve()));

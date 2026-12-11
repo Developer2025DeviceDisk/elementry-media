@@ -16,8 +16,6 @@ describe('Environment validation', () => {
     { MONGODB_URI: 'postgresql://localhost/test' },
     { MONGODB_DATABASE: 'invalid/name' },
     { MONGODB_DATABASE: 'a'.repeat(39) },
-    { APP_ORIGINS: '*' },
-    { APP_ORIGINS: 'http://localhost:3000/' },
     { SESSION_SECRET: 'replace-with-a-random-secret-at-least-32-characters' },
     { COOKIE_SAME_SITE: 'none' },
     { TRUST_PROXY: 'true' },
@@ -25,6 +23,10 @@ describe('Environment validation', () => {
     { NODE_ENV: 'production' },
   ])('rejects unsafe settings %o', (override) => {
     expect(() => validateEnvironment({ ...valid, ...override })).toThrow('Invalid configuration');
+  });
+  it('accepts missing, wildcard and legacy origins without restricting CORS', () => {
+    expect(validateEnvironment({ ...valid, APP_ORIGINS: undefined }).APP_ORIGINS).toEqual(['*']);
+    expect(validateEnvironment({ ...valid, APP_ORIGINS: '*' }).APP_ORIGINS).toEqual(['*']);
   });
   it('does not expose credentials in validation errors', () => {
     expect(() => validateEnvironment({ ...valid, MONGODB_URI: 'secret-password' })).toThrow(/^((?!secret-password).)*$/);

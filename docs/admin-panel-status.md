@@ -2,6 +2,8 @@
 
 Reviewed against the supplied 20-section brief on 11 December 2026.
 
+Current security policy: CSRF enforcement was removed and credentialed requests from all origins were enabled at the user's request. Authentication, permissions and independent customer/admin sessions remain active. Earlier CSRF/strict-origin descriptions are historical; see [the current policy](production-cors.md).
+
 The latest panel isolation checks are recorded in the [panel separation report](panel-separation-test-report.md). Broader feature checks are in the [project test report](project-test-report.md). The older recorded results below describe the earlier implementation audit.
 
 **The complete production-ready brief is not finished.** The original project had an authenticated catalog and customer accounts, but its admin screens called unimplemented endpoints. This change adds persistent admin operations and a real COD checkout. The remaining items below must not be represented as complete.

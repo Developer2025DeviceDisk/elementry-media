@@ -1,5 +1,7 @@
 # Elementry commerce backend
 
+Current request policy: CORS allows every origin with credentials; `APP_ORIGINS` is optional and ignored by CORS. CSRF enforcement was removed at the user's request. Login, role permissions, panel isolation and rate limits remain active. Legacy token/bootstrap fields are retained only for compatibility. See [the updated deployment guide](../docs/production-cors.md); earlier strict-origin/CSRF descriptions below are historical.
+
 NestJS with the official MongoDB Node.js driver and Redis. Persistent users, products, orders and order items live in MongoDB. Redis handles sessions and atomic rate limits. Node 22.14+ is required.
 
 The new admin module and COD checkout are documented in [the completion audit](../docs/admin-panel-status.md), including the remaining requirements. Admin writes and checkout require MongoDB transactions (a replica set or Atlas). Run schema setup after upgrading. Product result caching is disabled so admin price/stock/visibility changes are immediately reflected in new reads.

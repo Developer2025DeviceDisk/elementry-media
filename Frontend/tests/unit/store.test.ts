@@ -26,14 +26,13 @@ afterEach(() => {
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 describe('RTK Query session and cache behavior', () => {
-  it('bootstraps separate CSRF tokens for concurrent customer and admin writes', async () => {
+  it('sends customer and admin writes directly without CSRF bootstrap or headers', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (request: Request) => {
-        const admin = request.url.includes('/admin/');
-        if (request.url.endsWith('/csrf'))
-          return json({ csrfToken: admin ? 'admin-token' : 'customer-token' });
-        expect(request.headers.get('X-CSRF-Token')).toBe(admin ? 'admin-token' : 'customer-token');
+        expect(request.url).not.toMatch(/\/csrf$/);
+        expect(request.headers.get('X-CSRF-Token')).toBeNull();
+        expect(request.credentials).toBe('include');
         return json({ id: 'test', items: [] });
       }),
     );
@@ -48,8 +47,8 @@ describe('RTK Query session and cache behavior', () => {
         )
         .unwrap(),
     ]);
-    expect(store.getState().auth.csrfToken).toBe('customer-token');
-    expect(store.getState().auth.adminCsrfToken).toBe('admin-token');
+    expect(store.getState().auth.csrfToken).toBeNull();
+    expect(store.getState().auth.adminCsrfToken).toBeNull();
   });
   it('an expired admin session leaves customer session metadata intact', async () => {
     vi.stubGlobal(
@@ -69,7 +68,7 @@ describe('RTK Query session and cache behavior', () => {
       'fetch',
       vi.fn(async (request: Request) => {
         expect(request.url).toMatch(/auth\/admin\/logout$/);
-        expect(request.headers.get('X-CSRF-Token')).toBe('admin-token');
+        expect(request.headers.get('X-CSRF-Token')).toBeNull();
         return new Response(null, { status: 204 });
       }),
     );
@@ -197,7 +196,7 @@ describe('RTK Query session and cache behavior', () => {
     expect(withProductImages(unrelated)).toBe(unrelated);
     expect(withProductImages({ ...product, images: [] }).images).toHaveLength(8);
   });
-  it('shares a single CSRF bootstrap for parallel writes', async () => {
+  it('performs parallel authenticated writes without any bootstrap request', async () => {
     let bootstraps = 0;
     vi.stubGlobal(
       'fetch',
@@ -207,7 +206,7 @@ describe('RTK Query session and cache behavior', () => {
           await new Promise((resolve) => setTimeout(resolve, 20));
           return json({ csrfToken: 'shared' });
         }
-        expect(request.headers.get('X-CSRF-Token')).toBe('shared');
+        expect(request.headers.get('X-CSRF-Token')).toBeNull();
         return json({ id: 'cart', items: [] });
       }),
     );
@@ -219,7 +218,7 @@ describe('RTK Query session and cache behavior', () => {
           .unwrap(),
       ),
     );
-    expect(bootstraps).toBe(1);
+    expect(bootstraps).toBe(0);
   });
   it('isolates stores so session metadata never leaks between requests', () => {
     const first = testStore();
@@ -227,7 +226,7 @@ describe('RTK Query session and cache behavior', () => {
     first.dispatch(setCsrfToken('first-session'));
     expect(second.getState().auth.csrfToken).toBeNull();
   });
-  it('bootstraps CSRF before a write and includes cookies without storing cart data in a slice', async () => {
+  it('includes cookies on a direct write without sending CSRF metadata', async () => {
     const requests: Request[] = [];
     vi.stubGlobal(
       'fetch',
@@ -243,11 +242,10 @@ describe('RTK Query session and cache behavior', () => {
       .dispatch(cartApi.endpoints.addToCart.initiate({ productId: 'p1', quantity: 1 }))
       .unwrap();
     expect(requests.map((request) => new URL(request.url).pathname)).toEqual([
-      '/api/v1/auth/csrf',
       '/api/v1/cart/items',
     ]);
-    expect(requests[1].headers.get('X-CSRF-Token')).toBe('csrf-1');
-    expect(requests[1].credentials).toBe('include');
+    expect(requests[0].headers.get('X-CSRF-Token')).toBeNull();
+    expect(requests[0].credentials).toBe('include');
     expect(store.getState().cartUi).toEqual({ drawerOpen: false });
   });
   it('invalidates cart after writes without invalidating unrelated products', async () => {

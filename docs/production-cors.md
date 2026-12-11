@@ -1,63 +1,56 @@
-# Render / Vercel CORS configuration
+# Production CORS and session policy
+
+Updated on 11 December 2026 at the user's request.
 
 Frontend: `https://elementry-media-indol.vercel.app`
 API: `https://elementry-media.onrender.com/api/v1`
 
-Live checks on 11 December 2026 confirmed that both the admin CSRF response (HTTP 200) and login preflight (HTTP 204) omitted `Access-Control-Allow-Origin` for this frontend. The API's session cookie also lacked Secure and SameSite=None. HTTP success alone does not make the response readable by a cross-origin browser request.
+## Current implementation
 
-## Render backend
+- CORS accepts every requesting origin and permits credentials. The response reflects the requesting origin; it does not send the literal `*`, which browsers reject for credentialed requests. Requested preflight headers are reflected as well.
+- CSRF enforcement has been removed. The frontend sends mutations directly with `credentials: include`, without a token bootstrap or `X-CSRF-Token` header.
+- `APP_ORIGINS` is optional and ignored by CORS. Existing values, an empty value, or `*` do not restrict requests.
+- Login, roles, panel-specific cookies/Redis sessions, ownership checks, validation, rate limits and password/session revocation remain active.
+- Legacy `/auth/csrf` and `/auth/admin/csrf` endpoints and token response fields remain for compatibility with older deployed clients. Tokens are never required or validated by the new backend.
 
-Open the backend service's **Environment** settings and set these runtime variables there, rather than only changing a local `.env`:
+This intentionally removes the previous origin and CSRF protection: arbitrary websites can make credentialed requests using an existing browser session when browser cookie policies permit. This policy was explicitly requested; the previous exact-origin deployment instructions no longer apply.
 
-```dotenv
-APP_ORIGINS=https://elementry-media-indol.vercel.app
-NODE_ENV=production
-COOKIE_SAME_SITE=none
-```
+## Deploy the changes
 
-`APP_ORIGINS` accepts comma-separated exact origins. Use no trailing slash, `/api` path, wildcard or surrounding quotes. If a custom frontend domain is added later, include its exact HTTPS origin as well. `NEXT_PUBLIC_APP_URL` on Vercel does not configure this backend allowlist.
+1. Push/deploy the updated backend to Render first. Keep root directory `Backend`, Node 22.14+, build `npm ci --include=dev && npm run build`, and start `npm start`.
+2. Deploy the updated frontend to Vercel with root directory `Frontend`. Its public API URL remains `NEXT_PUBLIC_API_URL=https://elementry-media.onrender.com/api/v1`. Use `NEXT_PUBLIC_APP_URL=https://elementry-media-indol.vercel.app` for the canonical site URL.
+3. Reload the website after both deployments. The new frontend will no longer request a CSRF token before sign-in or other mutations. Deploying the frontend before the new backend would leave it calling an older backend that still requires tokens.
 
-Preserve the existing database/session secrets. Production validation requires MongoDB TLS, a TLS `REDIS_URL` beginning with `rediss://`, and a `REDIS_PREFIX` distinct from `commerce:dev:`. Use the TLS Redis URL supplied by the provider; do not simply change the URI scheme against a non-TLS port.
+## Cross-site cookies still require production configuration
 
-The backend must trust the TLS-terminating ingress so Express recognizes HTTPS and issues Secure cookies. `TRUST_PROXY` accepts trusted ingress IPs/CIDRs or Express's named ranges. For a private ingress deployment, the supported setting is:
+Removing CORS/CSRF checks does not override browser cookie rules. The direct Vercel-to-Render cookie login flow still requires HTTPS, `NODE_ENV=production`, and `COOKIE_SAME_SITE=none`. The backend must recognize HTTPS behind its trusted Render ingress via `TRUST_PROXY` so it emits Secure cookies. Configure trusted ingress IPs/CIDRs; for a private ingress, the supported Express range list is `loopback,linklocal,uniquelocal`. Confirm it matches the ingress rather than trusting arbitrary internet addresses. The application rejects `TRUST_PROXY=true`, `*` or `1`.
 
-```dotenv
-TRUST_PROXY=loopback,linklocal,uniquelocal
-```
+Production validation also requires MongoDB TLS, the Redis provider's TLS URL (`rediss://`) and a non-development Redis prefix. Preserve existing credentials; do not change the URI scheme against a non-TLS Redis port.
 
-This trusts loopback/link-local/private ranges, not all internet addresses. Confirm it matches the service's ingress; if the transport check still reports no Secure cookie, inspect the Render ingress configuration and narrow `TRUST_PROXY` to its actual addresses/CIDRs. Do not use `true`, `*` or `1`; this application rejects those values. Express documentation: https://expressjs.com/en/guide/behind-proxies/ and https://expressjs.com/en/resources/middleware/session/.
+Customer and admin production cookies remain separate: `__Host-sid` and `__Host-admin-sid`.
 
-Save the environment changes and redeploy the backend. Keep the root directory `Backend`, use Node 22.14+, build with `npm ci --include=dev && npm run build`, and start with `npm start`.
+## Verify the deployed backend
 
-## Vercel frontend
-
-Set these project variables for Production:
-
-```dotenv
-NEXT_PUBLIC_API_URL=https://elementry-media.onrender.com/api/v1
-NEXT_PUBLIC_APP_URL=https://elementry-media-indol.vercel.app
-NEXT_PUBLIC_ADMIN_API_ENABLED=true
-```
-
-Redeploy Vercel if these public values changed; they are embedded in the frontend build. Existing browser requests already use `credentials: include`. Customer/admin cookies remain independent, with production names `__Host-sid` and `__Host-admin-sid`.
-
-## Verify after deployment
-
-From `Backend`, run:
+From local `Backend`, run:
 
 ```text
 npm run check:production-cors
 ```
 
-The script checks customer and admin CSRF responses, login preflights, exact allowed origin, credentials permission, allowed POST/CSRF headers and Secure/HttpOnly/SameSite=None host-only session cookies. It prints no tokens or cookie values, sends no login credentials, and exits nonzero if any check fails.
+To test another origin:
 
-Expected response headers include:
-
-```http
-Access-Control-Allow-Origin: https://elementry-media-indol.vercel.app
-Access-Control-Allow-Credentials: true
+```text
+node scripts/check-production-cors.cjs https://elementry-media.onrender.com/api/v1 https://another-origin.example
 ```
 
-Then reload the frontend and test `/admin/login` and `/login`. A green transport check verifies headers, not authenticated purchase/admin workflows. Browser third-party-cookie restrictions can still affect direct cross-site sessions even with correct CORS; a same-origin API proxy or same-site custom domains are alternatives if the browser explicitly blocks those cookies.
+The checker verifies both panels' origin reflection, credentials, preflight support, and cookie flags. It also submits deliberately invalid login fields without any token: HTTP 400 demonstrates request validation is reached instead of CSRF rejection. No real credentials, cookies or tokens are printed. Transport checks do not replace authenticated user-flow tests.
 
-No Render/Vercel environment change or production redeploy was performed by this local change. The detected live issue remains until the hosting configuration is updated.
+Browser third-party-cookie restrictions can still affect direct cross-site sessions even when CORS and cookie attributes are correct. Same-origin proxying or same-site custom domains are alternatives if the browser explicitly blocks these cookies.
+
+## Verification and deployment limits
+
+Unit, integration, browser and build results are recorded in the task report/conversation. The real browser runner checks that frontend requests contain no CSRF bootstrap calls or token headers. The backend integration suites use disposable databases and retain permission/session-isolation checks.
+
+Local code changes do not change Render/Vercel settings or deployments. The new policy takes effect only after the updated backend is deployed; token-free frontend behavior takes effect after the new frontend build is deployed.
+
+References: [Express CORS](https://expressjs.com/en/resources/middleware/cors/), [MDN CORS](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS), [Express proxy configuration](https://expressjs.com/en/guide/behind-proxies/).

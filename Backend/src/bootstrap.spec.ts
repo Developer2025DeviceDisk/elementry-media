@@ -65,30 +65,32 @@ describe('HTTP security wiring (service doubles)', () => {
     expect(preflight.headers['access-control-allow-credentials']).toBe('true');
     expect(preflight.headers['access-control-allow-headers'].toLowerCase()).toContain('x-csrf-token');
   });
-  it('does not grant CORS access to arbitrary Vercel deployments', async () => {
-    const result = await request(app.getHttpServer()).get('/api/v1/auth/admin/csrf').set('Origin', 'https://untrusted.vercel.app').expect(200);
-    expect(result.headers['access-control-allow-origin']).toBeUndefined();
+  it.each(['https://another.vercel.app', 'http://localhost:3333', 'https://example.org'])('allows credentialed requests and custom-header preflights from %s', async origin => {
+    const result = await request(app.getHttpServer()).get('/api/v1/auth/admin/me').set('Origin', origin).expect(401);
+    expect(result.headers['access-control-allow-origin']).toBe(origin);
+    expect(result.headers['access-control-allow-credentials']).toBe('true');
+    const options = await request(app.getHttpServer()).options('/api/v1/admin/products').set('Origin', origin).set('Access-Control-Request-Method', 'PATCH').set('Access-Control-Request-Headers', 'content-type,x-custom-header').expect(204);
+    expect(options.headers['access-control-allow-origin']).toBe(origin);
+    expect(options.headers['access-control-allow-headers']).toContain('x-custom-header');
   });
 
-  it('requires CSRF, rejects unknown fields, rotates cookies and revokes sessions', async () => {
+  it('allows token-free registration/login/logout, rejects role injection and revokes sessions', async () => {
     const agent = request.agent(app.getHttpServer());
     await agent.get('/api/v1/auth/me').expect(401);
-    await agent.post('/api/v1/auth/register').send({}).expect(403);
+    await agent.post('/api/v1/auth/register').send({}).expect(400);
     const csrf = await agent.get('/api/v1/auth/csrf').expect(200);
     const oldCookie = csrf.headers['set-cookie'];
     expect(oldCookie[0]).toContain('HttpOnly');
     const dto = { email: ' Person@Example.com ', name: 'Person', password: 'correct horse battery staple' };
     await agent.post('/api/v1/auth/register').set('X-CSRF-Token', csrf.body.csrfToken).send({ ...dto, role: 'ADMIN' }).expect(400);
-    const registered = await agent.post('/api/v1/auth/register').set('X-CSRF-Token', csrf.body.csrfToken).send(dto).expect(201);
+    const registered = await agent.post('/api/v1/auth/register').set('Origin', 'https://any-origin.example').send(dto).expect(201);
     expect(registered.body.user).toMatchObject({ email: 'person@example.com', role: 'CUSTOMER' });
     expect(registered.body.user.passwordHash).toBeUndefined();
     expect(registered.headers['set-cookie']).not.toEqual(oldCookie);
     await agent.get('/api/v1/auth/me').expect(200);
-    await agent.post('/api/v1/auth/logout').set('X-CSRF-Token', csrf.body.csrfToken).expect(403);
-    await agent.post('/api/v1/auth/logout').set('X-CSRF-Token', registered.body.csrfToken).expect(204);
+    await agent.post('/api/v1/auth/logout').expect(204);
     await request(app.getHttpServer()).get('/api/v1/auth/me').set('Cookie', registered.headers['set-cookie']).expect(401);
-    const nextCsrf = await agent.get('/api/v1/auth/csrf').expect(200);
-    await agent.post('/api/v1/auth/login').set('X-CSRF-Token', nextCsrf.body.csrfToken).send({ email: 'person@example.com', password: dto.password }).expect(200);
+    await agent.post('/api/v1/auth/login').send({ email: 'person@example.com', password: dto.password }).expect(200);
   });
 
   it('formats malformed body errors without leaking the body', async () => {

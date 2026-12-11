@@ -31,6 +31,10 @@ const panelsOnly = process.argv.includes('--panels-only');
 const errors = [];
 function passed(message) { checks.push(message); console.log(`PASS: ${message}`); }
 function monitor(page) {
+  page.on('request', request => {
+    if (/\/auth\/(?:admin\/)?csrf(?:\?|$)/.test(request.url())) errors.push('Frontend unexpectedly requested CSRF bootstrap');
+    if (request.headers()['x-csrf-token']) errors.push('Frontend unexpectedly sent a CSRF token');
+  });
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', message => {
     if (message.type() === 'error' && !/Failed to load resource: the server responded with a status of (401|403|404)/.test(message.text())) errors.push(message.text());

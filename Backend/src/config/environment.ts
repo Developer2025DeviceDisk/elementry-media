@@ -15,12 +15,8 @@ const envSchema = z.object({
   MONGODB_DATABASE: z.string().min(1).max(38).regex(/^[A-Za-z0-9_-]+$/).default('elementry'),
   REDIS_URL: z.string().url().refine((value) => /^rediss?:/.test(value), 'Must be a Redis URL'),
   REDIS_PREFIX: z.string().min(1).default('commerce:dev:'),
-  APP_ORIGINS: z.string().min(1).transform((value) => value.split(',').map((v) => v.trim())).refine(
-    (origins) => origins.every((origin) => {
-      try { const url = new URL(origin); return ['http:', 'https:'].includes(url.protocol) && url.origin === origin; }
-      catch { return false; }
-    }), 'Use exact HTTP(S) origins without paths or trailing slashes',
-  ),
+  // Legacy setting retained for deployment compatibility; CORS now accepts every origin.
+  APP_ORIGINS: z.string().default('*').transform(value => value.split(',').map(v => v.trim()).filter(Boolean)),
   SESSION_SECRET: z.string().min(32).refine((value) => !value.startsWith('replace-'), 'Generate a random session secret'),
   SESSION_TTL_SECONDS: z.coerce.number().int().min(60).max(604800).default(86400),
   SESSION_ABSOLUTE_TTL_SECONDS: z.coerce.number().int().min(60).max(2592000).default(604800),
@@ -36,7 +32,6 @@ const envSchema = z.object({
   if (env.SESSION_ABSOLUTE_TTL_SECONDS < env.SESSION_TTL_SECONDS) issue('SESSION_ABSOLUTE_TTL_SECONDS', 'Must be at least the idle timeout');
   if (env.COOKIE_SAME_SITE === 'none' && env.NODE_ENV !== 'production') issue('COOKIE_SAME_SITE', 'SameSite=None requires production HTTPS cookies');
   if (env.NODE_ENV === 'production') {
-    if (env.APP_ORIGINS.some((v) => !v.startsWith('https://'))) issue('APP_ORIGINS', 'Production requires HTTPS origins');
     if (!env.REDIS_URL.startsWith('rediss://')) issue('REDIS_URL', 'Production requires Redis TLS');
     const searchParams = new URLSearchParams(env.MONGODB_URI.split('?')[1] ?? '');
     const options = new Map([...searchParams].map(([key, value]) => [key.toLowerCase(), value.toLowerCase()]));
