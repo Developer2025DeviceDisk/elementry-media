@@ -6,3 +6,7 @@ dist
 coverage
 *.log
 .git
+.admin-credentials.txt
+test-results
+migration-data
+.npm-cache

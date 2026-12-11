@@ -1,5 +1,7 @@
 # Mine A5 catalog entry
 
+**Current editing workflow (11 December 2026):** edit this existing product in Admin > Products. Images, videos, prices, inventory, category/brand, specifications, FAQs, accessories and SEO are database-backed. The frontend no longer restores a hardcoded snapshot. The import commands below remain maintenance tools and can intentionally replace manifest content; routine content changes should use Admin. Catalog reads now bypass stale result caching.
+
 `catalog/mine-a5.json` contains the supplied product information, INR sale price of 69000.00, regular price of 100000.00, and the `show` category. Prices persist as Decimal128 and serialize as decimal strings. Optional content fields keep existing products compatible.
 
 Run `npm run catalog:mine-a5` from Backend with the intended database configured in `.env`. This builds the API, updates only the products validator, and upserts the product by the manufacturer SKU MINE-A5. Existing product IDs, active status, and inventory are preserved. A new record starts with availability `on-request` and zero confirmed stock; confirm inventory before enabling direct purchases. Repeating the import updates content without duplicating the product.

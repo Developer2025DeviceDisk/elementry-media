@@ -59,6 +59,7 @@ export async function mockApi(
     const method = request.method();
     const body = request.postData() ? (request.postDataJSON() as Record<string, unknown>) : null;
     state.requests.push({ path, method, body });
+    if (path === 'content') return route.fallback();
     const reply = async (json: unknown, status = 200) =>
       route.fulfill({
         status,

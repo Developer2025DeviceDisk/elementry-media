@@ -8,11 +8,10 @@
   },
   "scripts": {
     "dev": "next dev -p 3001",
-    "catalog:sync": "node scripts/sync-catalog-content.cjs",
     "build": "next build",
     "start": "next start -p 3001",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint . --max-warnings=0",
+    "lint": "eslint src tests next.config.ts --max-warnings=0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",

@@ -1,8 +1,10 @@
 import { ImageResponse } from 'next/og';
-export const alt = 'Elementry Media Technology — Broadcast Solutions';
+import { getStoreContent } from '@/lib/api/content.server';
+export const alt = 'Website information';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
-export default function OpenGraphImage() {
+export default async function OpenGraphImage() {
+  const settings = (await getStoreContent())?.settings[0];
   return new ImageResponse(
     <div
       style={{
@@ -16,9 +18,9 @@ export default function OpenGraphImage() {
         padding: 90,
       }}
     >
-      <div style={{ fontSize: 34, color: '#8edbd1' }}>Elementry.MEDIA</div>
+      <div style={{ fontSize: 34, color: '#8edbd1' }}>{settings?.brandText || settings?.name}</div>
       <div style={{ fontSize: 80, fontWeight: 700, marginTop: 48 }}>
-        Professional Broadcast Solutions.
+        {settings?.seo?.title || settings?.name}
       </div>
     </div>,
     size,

@@ -1,5 +1,6 @@
 import { Check } from 'lucide-react';
 import type { Product } from '@/types/product';
+import { RichContent } from '@/components/common/rich-content';
 
 export function ProductContent({ product }: { product: Product }) {
   return (
@@ -25,9 +26,9 @@ export function ProductContent({ product }: { product: Product }) {
           <h2 id="product-overview" className="text-2xl font-bold">
             Product overview
           </h2>
-          <p className="mt-4 leading-relaxed whitespace-pre-line text-muted-foreground">
-            {product.description}
-          </p>
+          <div className="mt-4">
+            <RichContent content={product.description} />
+          </div>
         </section>
       )}
       {!!product.features?.length && (

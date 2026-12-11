@@ -8,6 +8,7 @@ export interface Field {
     | 'textarea'
     | 'richtext'
     | 'image'
+    | 'video'
     | 'select'
     | 'array'
     | 'lines'
@@ -15,6 +16,7 @@ export interface Field {
     | 'password';
   fields?: Field[];
   options?: string[];
+  optionLabels?: Record<string, string>;
   initial?: unknown;
   required?: boolean;
 }
@@ -70,6 +72,12 @@ const variants: Field = {
     },
   ],
 };
+const videoFields: Field[] = [
+  text('title', 'Video title'),
+  text('url', 'Video URL or upload', 'video'),
+  text('thumbnail', 'Thumbnail', 'image'),
+  text('source', 'Source HTTPS URL'),
+];
 export const managementFields: Record<string, Field[]> = {
   products: [
     text('name', 'Product name'),
@@ -78,7 +86,7 @@ export const managementFields: Record<string, Field[]> = {
     text('brand', 'Brand name'),
     text('category', 'Category slug'),
     text('shortDescription', 'Short description', 'textarea'),
-    text('description', 'Detailed description', 'textarea'),
+    text('description', 'Detailed description', 'richtext'),
     text('price', 'Selling price'),
     text('regularPrice', 'Regular price'),
     text('currency', 'Currency', 'text', 'INR'),
@@ -86,8 +94,22 @@ export const managementFields: Record<string, Field[]> = {
     text('lowStockThreshold', 'Low stock alert threshold', 'number', 5),
     active,
     text('images', 'Images (first image is the main image)', 'lines', []),
+    { key: 'videos', label: 'Product videos', type: 'array', fields: videoFields },
     { key: 'availability', label: 'Availability', type: 'select', options: ['', 'on-request'] },
     text('features', 'Features (one per line)', 'lines', []),
+    {
+      key: 'useCases',
+      label: 'Use cases',
+      type: 'array',
+      fields: [text('title', 'Title'), text('description', 'Description', 'textarea')],
+    },
+    {
+      key: 'faqs',
+      label: 'Product FAQs',
+      type: 'array',
+      fields: [text('question', 'Question'), text('answer', 'Answer', 'textarea')],
+    },
+    text('accessories', 'Included accessories (one per line)', 'lines', []),
     {
       key: 'specifications',
       label: 'Technical specifications',
@@ -131,12 +153,20 @@ export const managementFields: Record<string, Field[]> = {
   ],
   banners: [
     text('name', 'Internal name'),
+    text('eyebrow', 'Eyebrow'),
     text('heading', 'Heading'),
     text('description', 'Description', 'textarea'),
     text('desktopImage', 'Desktop image', 'image'),
     text('mobileImage', 'Mobile image', 'image'),
+    text('imageAlt', 'Image alternative text'),
+    text('imageCaption', 'Image caption'),
+    text('imageOverline', 'Image overline'),
+    text('imageFooter', 'Image footer'),
+    { key: 'icon', label: 'Visual icon', type: 'select', options: ['radio', 'monitor', 'video'] },
     text('buttonLabel', 'Button text'),
     text('href', 'Button destination'),
+    text('secondaryLabel', 'Secondary button text'),
+    text('secondaryHref', 'Secondary button destination'),
     order,
     active,
   ],
@@ -147,9 +177,57 @@ export const managementFields: Record<string, Field[]> = {
       key: 'type',
       label: 'Section type',
       type: 'select',
-      options: ['content', 'products', 'videos', 'brands', 'faq'],
+      options: [
+        'content',
+        'products',
+        'videos',
+        'brands',
+        'faq',
+        'stats',
+        'cards',
+        'testimonials',
+        'blog',
+        'categories',
+        'contact',
+      ],
     },
     text('heading', 'Heading'),
+    text('eyebrow', 'Eyebrow'),
+    { key: 'layout', label: 'Layout', type: 'select', options: ['standard', 'split', 'centered'] },
+    {
+      key: 'background',
+      label: 'Background',
+      type: 'select',
+      options: ['plain', 'surface', 'navy'],
+    },
+    text('columns', 'Columns (1 to 6)', 'number', 3),
+    text('badge', 'Badge'),
+    text('visualTitle', 'Visual panel heading'),
+    text('visualDescription', 'Visual panel description', 'textarea'),
+    text('disclosure', 'Disclosure', 'textarea'),
+    {
+      key: 'links',
+      label: 'Section buttons',
+      type: 'array',
+      fields: [text('label', 'Button text'), text('href', 'Destination')],
+    },
+    {
+      key: 'items',
+      label: 'Section cards / statistics / testimonials',
+      type: 'array',
+      fields: [
+        text('title', 'Title'),
+        text('description', 'Description', 'textarea'),
+        text('subtitle', 'Subtitle'),
+        text('image', 'Image', 'image'),
+        text('href', 'Destination'),
+        text('value', 'Statistic value'),
+        text('suffix', 'Statistic suffix'),
+        text('rating', 'Rating (0 to 5)', 'number', 0),
+        order,
+        active,
+      ],
+    },
     text('description', 'Description', 'textarea'),
     text('content', 'Content', 'richtext'),
     text('image', 'Image', 'image'),
@@ -161,14 +239,20 @@ export const managementFields: Record<string, Field[]> = {
     },
     text('productIds', 'Selected product IDs (one per line, optional)', 'lines', []),
     {
+      key: 'videoSource',
+      label: 'Video collection source',
+      type: 'select',
+      options: ['library', 'inline'],
+      optionLabels: {
+        library: 'Homepage videos from the video library',
+        inline: 'Only the videos listed in this section',
+      },
+    },
+    {
       key: 'videos',
       label: 'Videos',
       type: 'array',
-      fields: [
-        text('title', 'Title'),
-        text('url', 'HTTPS video URL'),
-        text('thumbnail', 'Thumbnail', 'image'),
-      ],
+      fields: videoFields,
     },
     {
       key: 'faqs',
@@ -183,9 +267,32 @@ export const managementFields: Record<string, Field[]> = {
     text('name', 'Page title'),
     text('slug', 'URL slug'),
     text('content', 'Page content', 'richtext'),
+    { key: 'template', label: 'Page template', type: 'select', options: ['standard', 'contact'] },
     order,
     active,
     seo,
+  ],
+  blogs: [
+    text('name', 'Article title'),
+    text('slug', 'URL slug'),
+    text('excerpt', 'Excerpt', 'textarea'),
+    text('image', 'Cover image', 'image'),
+    text('category', 'Category label'),
+    text('readTime', 'Reading time'),
+    text('content', 'Article content', 'richtext'),
+    order,
+    active,
+    seo,
+  ],
+  videos: [
+    text('name', 'Video title'),
+    text('url', 'Video URL or upload', 'video'),
+    text('thumbnail', 'Thumbnail', 'image'),
+    text('source', 'Source HTTPS URL'),
+    text('productSkus', 'Associated product SKUs (one per line)', 'lines', []),
+    text('homepage', 'Show in homepage video collection', 'checkbox', false),
+    order,
+    active,
   ],
   menus: [text('name', 'Menu name'), links, order, active],
   footer: [text('name', 'Column heading'), links, order, active],
@@ -213,6 +320,21 @@ export const managementFields: Record<string, Field[]> = {
   ],
   settings: [
     text('name', 'Website name'),
+    text('brandText', 'Brand text when no logo is selected'),
+    text('whatsappNumber', 'WhatsApp number (country code and digits only)'),
+    text('authTitle', 'Customer sign-in panel heading'),
+    text('authDescription', 'Customer sign-in panel description', 'textarea'),
+    text('authFooter', 'Customer sign-in panel footer'),
+    text('blogEyebrow', 'Blog eyebrow'),
+    text('copyrightText', 'Copyright text'),
+    text('announcementLabel', 'Announcement label'),
+    text('catalogTitle', 'Catalog heading'),
+    text('catalogEyebrow', 'Catalog eyebrow'),
+    text('catalogDescription', 'Catalog description', 'textarea'),
+    text('blogTitle', 'Blog heading'),
+    text('blogDescription', 'Blog description', 'textarea'),
+    text('videoHeading', 'Product video heading'),
+    text('videoDescription', 'Product video description', 'textarea'),
     text('logo', 'Logo', 'image'),
     text('favicon', 'Favicon (PNG/WebP)', 'image'),
     text('email', 'Contact email'),
@@ -262,6 +384,8 @@ export const managementTitles: Record<string, string> = {
   banners: 'Homepage banners',
   sections: 'Homepage sections',
   pages: 'Website pages',
+  blogs: 'Blog articles',
+  videos: 'Video library',
   menus: 'Navigation menus',
   footer: 'Footer columns',
   socials: 'Social links',

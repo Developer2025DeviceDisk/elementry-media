@@ -25,6 +25,7 @@ export interface ProductDocument {
   category?: string;
   availability?: 'on-request';
   images?: string[];
+  videos?: { title: string; url: string; thumbnail: string; source: string }[];
   features?: string[];
   specifications?: { label: string; value: string }[];
   useCases?: { title: string; description: string }[];

@@ -10,6 +10,21 @@ export interface ContentRecord {
   sortOrder?: number;
 }
 export interface SiteSettings extends ContentRecord {
+  brandText: string;
+  whatsappNumber: string;
+  authTitle: string;
+  authDescription: string;
+  authFooter: string;
+  blogEyebrow: string;
+  copyrightText: string;
+  announcementLabel: string;
+  catalogTitle: string;
+  catalogEyebrow: string;
+  catalogDescription: string;
+  blogTitle: string;
+  blogDescription: string;
+  videoHeading: string;
+  videoDescription: string;
   logo: string;
   favicon: string;
   email: string;
@@ -34,6 +49,14 @@ export interface SiteSettings extends ContentRecord {
   };
 }
 export interface Banner extends ContentRecord {
+  eyebrow: string;
+  imageAlt: string;
+  imageCaption: string;
+  imageOverline: string;
+  imageFooter: string;
+  icon: 'radio' | 'monitor' | 'video';
+  secondaryLabel: string;
+  secondaryHref: string;
   heading: string;
   description: string;
   desktopImage: string;
@@ -43,17 +66,75 @@ export interface Banner extends ContentRecord {
 }
 export interface HomeSection extends ContentRecord {
   slug: string;
-  type: 'content' | 'products' | 'brands' | 'videos' | 'faq';
+  type:
+    | 'content'
+    | 'products'
+    | 'brands'
+    | 'videos'
+    | 'faq'
+    | 'stats'
+    | 'cards'
+    | 'testimonials'
+    | 'blog'
+    | 'categories'
+    | 'contact';
+  eyebrow: string;
+  layout: 'standard' | 'split' | 'centered';
+  background: 'plain' | 'surface' | 'navy';
+  columns: number;
+  badge: string;
+  visualTitle: string;
+  visualDescription: string;
+  disclosure: string;
+  items: {
+    title: string;
+    description: string;
+    subtitle: string;
+    image: string;
+    href: string;
+    value: string;
+    suffix: string;
+    rating: number;
+    active: boolean;
+    sortOrder: number;
+  }[];
+  links: { label: string; href: string }[];
   heading: string;
   description: string;
   content: string;
   image: string;
   productFlag: string;
   productIds: string[];
-  videos: { title: string; url: string; thumbnail: string }[];
+  videos: Video[];
+  videoSource?: 'library' | 'inline';
   faqs: { question: string; answer: string }[];
 }
+export interface Video {
+  title: string;
+  url: string;
+  thumbnail: string;
+  source?: string;
+}
+export interface VideoRecord extends ContentRecord {
+  url: string;
+  thumbnail: string;
+  source: string;
+  productSkus: string[];
+  homepage: boolean;
+}
+export interface BlogPost extends ContentRecord {
+  slug: string;
+  excerpt: string;
+  image: string;
+  category: string;
+  readTime: string;
+  content: string;
+  seo?: SiteSettings['seo'];
+}
 export interface StoreContent {
+  revision?: string;
+  videos: VideoRecord[];
+  blogs: BlogPost[];
   homepageConfigured: boolean;
   productCollections: Record<string, import('./product').Product[]>;
   settings: SiteSettings[];
@@ -62,7 +143,13 @@ export interface StoreContent {
   menus: (ContentRecord & { items: MenuItem[] })[];
   footer: (ContentRecord & { items: MenuItem[] })[];
   socials: (ContentRecord & { url: string })[];
-  brands: (ContentRecord & { slug: string; logo: string; url: string; description: string })[];
+  brands: (ContentRecord & {
+    slug: string;
+    logo: string;
+    url: string;
+    description: string;
+    seo?: SiteSettings['seo'];
+  })[];
   categories: (ContentRecord & { slug: string; description: string })[];
   campaigns: (ContentRecord & {
     description: string;

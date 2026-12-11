@@ -387,7 +387,7 @@ export class AdminService {
     id?: string,
   ) {
     await this.authorize(user, kind as Permission | "roles");
-    const data = parse(resourceSchemas[kind], input) as Record<string, unknown>;
+    const supplied = parse(z.record(z.string(), z.unknown()), input);
     if (kind === "settings" && id && id !== "site")
       throw new BadRequestException("Use the site settings record");
     return this.transaction(async (session) => {
@@ -398,6 +398,14 @@ export class AdminService {
       );
       if (id && !old && kind !== "settings")
         throw new NotFoundException("Record not found");
+      // Older editors may omit newer CMS fields. Preserve them unless explicitly
+      // supplied, while retaining strict validation of the resulting record.
+      const existing = { ...old?.data };
+      if (kind === "coupons") delete existing.used;
+      const data = parse(resourceSchemas[kind], {
+        ...existing,
+        ...supplied,
+      }) as Record<string, unknown>;
       if (old && kind === "categories" && old.data.slug !== data.slug &&
           await this.mongo.products.findOne({ category: String(old.data.slug) }, { session }))
         throw new ConflictException("Reassign products before changing this category URL slug");

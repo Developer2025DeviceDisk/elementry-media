@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
-import { brands, brandCatalogHref } from '../../src/lib/constants/brands';
+import snapshot from '../../../Backend/content/site-content.json' with { type: 'json' };
+import { brandCatalogHref } from '../../src/lib/constants/brands';
+const brands = snapshot.brands;
 
 test('home and catalog display every supplied brand with its official link', async ({ page }) => {
   await page.goto('/');

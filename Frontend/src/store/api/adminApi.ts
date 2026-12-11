@@ -28,7 +28,10 @@ export const adminApi = baseApi.injectEndpoints({
       query: () => 'admin/dashboard',
       providesTags: ['Dashboard'],
     }),
-    getAdminProducts: build.query<PageResult<Product>, PageParams & { q?: string }>({
+    getAdminProducts: build.query<
+      PageResult<Product>,
+      PageParams & { q?: string; status?: string; sort?: string }
+    >({
       query: (params) => ({ url: 'admin/products', params }),
       providesTags: [{ type: 'ProductList', id: 'ADMIN' }],
     }),

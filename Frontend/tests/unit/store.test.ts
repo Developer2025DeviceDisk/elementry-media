@@ -138,7 +138,7 @@ describe('RTK Query session and cache behavior', () => {
       env.search = advancedSearch;
     }
   });
-  it('restores local Mine A5 images when an older API omits them without changing live product values', async () => {
+  it('uses API product content without restoring removed or missing fields', async () => {
     const liveProduct = {
       id: '609c5620-43fc-4e39-be91-2bcdab49d268',
       sku: 'MINE-A5',
@@ -172,8 +172,7 @@ describe('RTK Query session and cache behavior', () => {
     expect(listing).toMatchObject({ page: 1, limit: 12, total: 1 });
     for (const product of [listing.data[0], detail, byId]) {
       expect(product).toMatchObject(liveProduct);
-      expect(product.images).toHaveLength(8);
-      expect(product.images?.[0]).toBe('/images/products/mine-a5/camera.png');
+      expect(product.images).toBeUndefined();
     }
   });
   it('preserves API-provided images and leaves unrelated products without invented images', async () => {
@@ -194,7 +193,7 @@ describe('RTK Query session and cache behavior', () => {
     expect(withProductImages(apiProduct)).toBe(apiProduct);
     const unrelated = { ...product, sku: 'OTHER-SKU' };
     expect(withProductImages(unrelated)).toBe(unrelated);
-    expect(withProductImages({ ...product, images: [] }).images).toHaveLength(8);
+    expect(withProductImages({ ...product, images: [] }).images).toHaveLength(0);
   });
   it('performs parallel authenticated writes without any bootstrap request', async () => {
     let bootstraps = 0;

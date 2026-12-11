@@ -23,6 +23,7 @@ export const collectionSchemas: Record<string, Document> = {
     properties: { _id: uuid, sku: text(64), name: text(200), brand: text(100), description: { bsonType: ['string', 'null'] }, price: money,
       regularPrice: money, category: { ...text(100), pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$' }, availability: { enum: ['on-request'] },
       images: { bsonType: 'array', maxItems: 20, items: { ...text(500), pattern: '^/[^/\\\\]' } },
+      videos: { bsonType: 'array', maxItems: 30, items: { bsonType: 'object', additionalProperties: false, required: ['title', 'url', 'thumbnail', 'source'], properties: { title: text(200), url: text(1000), thumbnail: { bsonType: 'string' }, source: { bsonType: 'string' } } } },
       features: { bsonType: 'array', maxItems: 40, items: text(500) },
       specifications: { bsonType: 'array', maxItems: 40, items: { bsonType: 'object', additionalProperties: false, required: ['label', 'value'], properties: { label: text(100), value: text(2000) } } },
       useCases: { bsonType: 'array', maxItems: 20, items: { bsonType: 'object', additionalProperties: false, required: ['title', 'description'], properties: { title: text(200), description: text(2000) } } },
@@ -54,7 +55,7 @@ export const collectionSchemas: Record<string, Document> = {
   notifications: managed,
   inventoryTransactions: managed,
   adminLocks: { $jsonSchema: { bsonType: 'object', additionalProperties: false, required: ['_id', 'revision'], properties: { _id: text(200), revision: integer(0) } } },
-  media: { $jsonSchema: { bsonType: 'object', additionalProperties: false, required: ['_id', 'name', 'mime', 'bytes', 'createdAt'], properties: { _id: uuid, name: text(200), mime: { enum: ['image/png', 'image/jpeg', 'image/webp'] }, bytes: { bsonType: 'binData' }, createdAt: timestamp } } },
+  media: { $jsonSchema: { bsonType: 'object', additionalProperties: false, required: ['_id', 'name', 'mime', 'createdAt'], oneOf: [{required: ['bytes']}, {required: ['gridFsId', 'size']}], properties: { _id: uuid, name: text(200), mime: { enum: ['image/png', 'image/jpeg', 'image/webp', 'video/mp4', 'video/webm'] }, bytes: { bsonType: 'binData' }, gridFsId: {bsonType: 'objectId'}, size: integer(1), createdAt: timestamp } } },
 };
 
 // Deployment step: application startup never modifies schema.
@@ -83,6 +84,7 @@ export async function setupMongoSchema(db: Db): Promise<void> {
   await setupAccountIndexes(db);
   await db.collection('products').createIndex({ slug: 1 }, { unique: true, name: 'products_slug_unique', partialFilterExpression: { slug: { $type: 'string' } } });
   await db.collection('adminRecords').createIndexes([
+    {key:{'data.expiresAt':1},name:'temporary_upload_expiry',expireAfterSeconds:0,partialFilterExpression:{kind:'upload'}},
     { key: { kind: 1, 'data.slug': 1 }, unique: true, name: 'records_slug_unique', partialFilterExpression: { 'data.slug': { $type: 'string' } } },
     { key: { kind: 1, 'data.code': 1 }, unique: true, name: 'records_code_unique', partialFilterExpression: { 'data.code': { $type: 'string' } } },
     { key: { kind: 1, 'data.name': 1 }, unique: true, name: 'roles_name_unique', partialFilterExpression: { kind: 'roles' } },

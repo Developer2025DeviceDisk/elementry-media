@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { featuredProductVideos } from '../../src/lib/constants/product-videos';
+import { featuredProductVideos } from '../fixtures/legacy-content';
 
 test.beforeEach(async ({ page }) => {
   // Keep interaction/geometry checks independent of the external player's network.
@@ -121,7 +121,7 @@ test('video carousel and uniformly styled brand cards fit phone, tablet and desk
     expect(
       Math.max(...boxes.map((box) => box.height)) - Math.min(...boxes.map((box) => box.height)),
     ).toBeLessThan(1);
-    await expect(directory.locator('img')).toHaveCount(0);
+    await expect(directory.locator('img')).toHaveCount(2);
     if (width === 375 || width === 1440) {
       await gallery.screenshot({
         path: testInfo.outputPath(`videos-${width}.png`),

@@ -1,77 +1,51 @@
-# API integration status
+# Current API integration
 
-**Session transport update:** browser requests now use the frontend's same-origin `/api/v1` proxy. `NEXT_PUBLIC_API_URL` stays an absolute upstream backend URL for rewrites and server catalog reads. This keeps cookies on the frontend domain instead of relying on cross-site Vercel/Render cookies. Admin/customer cookie names and role checks remain separate; the existing no-CSRF/all-origin backend policy is unchanged. See [verification](../../docs/admin-session-fix.md).
+Updated 11 December 2026. The original proposed-contract checklist has been replaced by the implemented contracts below. See [admin controls](../../docs/admin-panel-status.md) and [verification](../../docs/admin-cms-test-report.md).
 
-**Current CORS/CSRF policy:** the backend accepts credentialed requests from every origin and no longer enforces CSRF tokens or an origin allowlist. Frontend mutations send cookies directly without CSRF bootstrap requests or token headers. Legacy `/auth/csrf` routes/response fields remain only for compatibility. Panel isolation, login, role permissions and session revocation remain enforced. Earlier references to CSRF enforcement and exact CORS origins below describe the previous configuration.
+## Transport and authentication
 
-**Panel separation:** customer sessions use `/auth/csrf`, `/auth/login`, `/auth/register`, `/auth/me` and `/auth/logout`. Staff sessions use `/auth/admin/csrf`, `/auth/admin/login`, `/auth/admin/me` and `/auth/admin/logout`, with a separate HttpOnly cookie, Redis namespace, CSRF token and frontend store. Customer sign-in accepts customer accounts only; staff sign-in accepts authorized staff roles only. Staff self-service password/session actions use `/admin/security/password` and `/admin/security/sessions/revoke`. Customer login redirects cannot enter `/admin`. Ordinary login/logout in either panel leaves the other identity intact.
+`NEXT_PUBLIC_API_URL` is an absolute upstream URL ending in `/api/v1`. Browsers request the frontend's `/api/v1/...`; Next.js forwards cookies and Set-Cookie through its rewrite. Public server reads call the upstream without forwarding private browser cookies. Do not set the upstream to the frontend domain or a relative path.
 
-**Admin/COD/search update:** the admin management APIs, carts, quote-confirmed COD order creation, category/slug APIs, managed content, review moderation and advanced public search are implemented. Search supports `q`, `category`, `brand`, `minPrice`, `maxPrice`, `rating`, and `sort` (`newest`, `price-asc`, `price-desc`, `rating`); `/search/suggestions?q=` returns product labels and slugs. Public product reads calculate ratings from approved reviews. See [the current completion audit](../../docs/admin-panel-status.md) and [test report](../../docs/project-test-report.md) for verified coverage and unresolved requirements. The older proposed-contract sections below describe the original scaffolding and are superseded for these implemented routes. Gateway payments, password recovery/email and complete legacy content migration remain unimplemented.
+Customer authentication uses `/auth/register`, `/auth/login`, `/auth/me`, `/auth/logout`; staff use `/auth/admin/login`, `/auth/admin/me`, `/auth/admin/logout`. Cookies, Redis namespaces and frontend stores are independent. Roles and record ownership are checked on the backend. A logged-out `/me` returns 401 normally. Login returns 200; registration returns 201; logout returns 204. Password/session operations stay in the appropriate panel.
 
-All HTTP requests live in the injected RTK Query services. The frontend never connects directly to MongoDB or Redis. Server catalog reads also dispatch those services, using isolated stores and request-scoped React caching. Public catalog pages use SSR: the backend currently sets `Cache-Control: no-store`; ISR should be introduced only with an agreed public cache and revalidation policy. MongoDB uses UUID strings as document IDs and returns the existing `id` and decimal-string price contract.
+Sessions are rolling HttpOnly cookies, not JWT refresh tokens. Mutations are not automatically replayed after 401. The user-requested policy permits credentialed CORS from all origins and does not enforce CSRF tokens; legacy CSRF routes are compatibility-only. See [production cookie/proxy configuration](../../docs/production-cors.md).
 
-## Implemented in this checkout
+## Public products and content
 
-Base: `NEXT_PUBLIC_API_URL` (local backend default: `http://localhost:4000/api/v1`).
+- `GET /products`: `page`, `limit`, literal `q`, exact case-insensitive `brand`, `category`, `minPrice`, `maxPrice`, `rating`, `sort` (`newest`, `price-asc`, `price-desc`, `rating`). Returns `{data, page, limit}`. Money is an exact decimal string.
+- `GET /products/:uuid`, `GET /products/slug/:slug`: active product details, optional rich metadata, local image URLs, videos, variants, availability, merchandising flags and SEO. Hidden/deleted products return 404.
+- `GET /search/suggestions?q=...`: labels and canonical product slugs.
+- `GET /categories`, `GET /categories/slug/:slug`: active database taxonomy. No static category fallback.
+- `GET /content?version=2`: active settings, banners, ordered homepage sections, brands, categories, menus, footer, social links, campaigns in their active schedule, blogs and videos; also `productCollections` keyed by section ID and a content/product revision. Drafts are excluded.
+- `GET /content/pages/:slug`, `GET /content/blogs/:slug`: published pages/articles. Unknown/hidden records return API 404. The Next.js not-found UI can use a streamed HTTP 200 with `noindex` after rendering has already begun.
+- `GET /content/sitemap`: active page/category/article paths and update timestamps. The frontend adds active products and its fixed public index routes.
 
-Customer accounts are wired at `/account`, with profile, orders, wishlist, addresses, saved UPI methods, tracking, return/refund records and settings. Login/register open the dashboard; legacy links redirect into it. `accountApi` injects endpoints into the existing RTK Query base API. These features do not depend on the commerce flag. See [customer account API details](../../Backend/docs/customer-account.md) for routes, ownership and operations. Shipping events and externally reconciled refunds are recorded by administrators; payment transfers and saved cards await provider selection.
+Product reads bypass catalog result caching. Public server fetches use no-store; open customer pages check content every 10 seconds and on focus. RTK Query handles private account/cart/admin data. Admin edits wait for fresh list data so a cached row cannot restore older image/content values.
 
-| Endpoint                         | Contract                                                                                               |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| GET /auth/csrf                   | `{ csrfToken: string }`, creates session cookie                                                        |
-| POST /auth/register              | `{ name, email, password }` → `{ user, csrfToken }`                                                    |
-| POST /auth/login                 | `{ email, password }` → `{ user, csrfToken }`                                                          |
-| POST /auth/logout                | 204, clears session                                                                                    |
-| GET /auth/me                     | `{ user: { id, name, email, role } }`                                                                  |
-| GET /products?page=1&limit=12&q= | `{ data: Product[], page, limit }`; optional q searches name, SKU and description (max 100 characters) |
-| GET /products/:uuid              | `Product` (price serialized as a decimal string)                                                       |
+The frontend contains no fallback catalog snapshot, static brand/category directory, blog list, company content or video registry. Migration input is `Backend/content/site-content.json`; editable data lives in MongoDB. WhatsApp and sign-in marketing content are Website Settings, not environment variables.
 
-The backend uses rolling Redis-backed HttpOnly sessions, not JWT refresh tokens. `refreshSession` revalidates `/auth/me`; a 401 expires the UI session without automatically replaying mutations. CSRF bootstrap runs before writes and every write sends `X-CSRF-Token`. Login/register rotate that token. Logout and identity changes clear query caches and checkout drafts. No credentials are persisted in localStorage. A production auth deployment must configure exact CORS origins and cookie settings in NestJS. Backend authorization and CSRF checks remain authoritative.
+## Admin writes and media
 
-Products support an optional stored `brand` and an exact, case-insensitive `brand` query filter (maximum 100 characters), combined with `q` and pagination. Homepage and catalog share all 43 store-supplied brands and official URLs; see [brand maintenance](../../Backend/docs/product-brands.md). Unbranded products remain visible in the unfiltered catalog. Optional `regularPrice`, `category`, local `images`, `features`, `useCases`, `faqs`, `accessories`, `manufacturerUrl`, and `availability: 'on-request'` are persisted and returned by product list/detail endpoints. Prices remain exact decimal strings. The basic `category` filter is supported independently of the advanced search flag; Show uses `/categories/show` and `GET /products?category=show`. Category navigation metadata is maintained in `src/lib/constants/categories.ts`; category directory APIs, slug lookup, ratings, and variants remain proposed. URLs currently use `/products/product-name--uuid`, resolved through the implemented UUID endpoint. An optional canonical backend `slug` is supported via `/products/slug/:slug`. Do not remove UUID suffixes until this endpoint exists. Only same-origin product images are accepted; add an explicit `next/image` host allowlist and update image validation when a storage contract exists. No fabricated product data is displayed. See [Mine A5 import and business configuration](../../Backend/docs/mine-a5-catalog.md).
+`/admin/access` supplies permissions. Management CRUD is under `/admin/{products,categories,brands,banners,sections,pages,blogs,videos,menus,footer,socials,coupons,campaigns,settings,roles}`. Product lists support search, visibility/stock filters, sort and pagination. Generic content lists support search and client pagination. PATCH preserves omitted stored fields; explicitly supplied empty fields clear them. Referenced category/brand identifiers and product/order history are protected.
 
-## Elementry Media storefront
+Media upload protocol:
 
-The provided HTML theme is implemented as native Next.js components with the existing RTK Query transport. Its generated demo products and localStorage cart are not imported. Homepage and product detail reads use the real public catalog; search on `/products?q=` supports name, SKU, and description independently of the advanced search capability flag. Basic brand and category filtering are also implemented independently of that flag. Additional advanced filters, suggestions, category directory APIs, and checkout still require the proposed contracts below. The wishlist is available through the account APIs. Header cart controls remain gated by commerce. Product Add to cart and Buy now controls also require confirmed stock; Buy now adds the selected quantity before opening checkout. WhatsApp orders use a configured `NEXT_PUBLIC_WHATSAPP_NUMBER` and an encoded product/quantity message, without submitting an order automatically. Marketing copy and statistics come from the supplied reference, not database counts. Product photos use local assets with recorded manufacturer sources.
+1. `POST /admin/uploads/init` with `{name,mime,size}` returns `{id,chunkSize}`.
+2. `POST /admin/uploads/:id/chunks/:index` with multipart field `file`, using the returned chunk size and zero-based index.
+3. `POST /admin/uploads/:id/complete` returns the immutable `/media/:id` URL.
 
-Local development uses frontend `http://localhost:3001` and API `http://localhost:4000/api/v1`. Include `http://localhost:3001` in backend `APP_ORIGINS` for credentialed browser requests. Keep database and Redis credentials in `Backend/.env`.
+Uploads require a permitted staff session and the original upload owner. PNG/JPEG/WebP images are limited to 5 MB; MP4/WebM videos to 64 MB. Types/signatures, sizes and parts are validated. Temporary upload records expire; completed files use MongoDB GridFS. `GET /content/media/:id` is public; the frontend `/media/:id` handler forwards approved MIME types and byte ranges for playback/seeking. The older JSON image upload and direct multipart endpoint remain compatible.
 
-## Proposed contracts: not implemented in NestJS yet
+## Customer accounts and commerce
 
-These services and corresponding UI flows are provided as integration scaffolding. Their flags default to **false**. Enabling a flag does not implement an API. Implement and validate every relevant backend contract first.
+The account panel includes profile, orders, wishlist, addresses, saved UPI details, tracking, returns and settings. These do not depend on the commerce gate. Account endpoints enforce ownership. See [backend account details](../../Backend/docs/customer-account.md).
 
-| Flag                                    | Endpoints required                                                                                                                               |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `NEXT_PUBLIC_SEARCH_API_ENABLED`        | GET /products supporting q/category/brand/minPrice/maxPrice/rating/sort; GET /search/suggestions?q=; GET /categories; GET /categories/slug/:slug |
-| `NEXT_PUBLIC_COMMERCE_API_ENABLED`      | Cart/checkout, order creation, provider payments and reviews listed below                                                                        |
-| `NEXT_PUBLIC_ADMIN_API_ENABLED`         | All /admin endpoints listed below with enforced ADMIN role                                                                                       |
-| `NEXT_PUBLIC_PASSWORD_RECOVERY_ENABLED` | POST /auth/forgot-password, POST /auth/reset-password                                                                                            |
+The real checkout flow is authenticated cart → `/checkout/quote` → `POST /orders` with quote hash and idempotency key → customer order. It recalculates totals, checks business shipping/tax/coupon policy, reserves stock transactionally, and supports COD. Admin order operations handle fulfillment, tracking, payment references and return/refund records. Saving UPI details or recording an external refund does not initiate a financial transfer.
 
-Additional public catalog services: GET `/products/featured`, `/products/:id/related`, and `/products/slug/:slug`. Featured/related services are unused until supported. The home page shows the latest product page, rather than labelling products as backend-selected featured items.
+`NEXT_PUBLIC_COMMERCE_API_ENABLED`, `NEXT_PUBLIC_SEARCH_API_ENABLED` and `NEXT_PUBLIC_ADMIN_API_ENABLED` are deployment capability gates. Basic catalog search/brand/category filtering remains available independently of advanced search. Enable commerce only with real configured business policy. Gateway payments and email/password recovery delivery remain unconfigured; fixture payment/recovery UI tests do not prove a real payment/email service.
 
-### Commerce
+## Local and release configuration
 
-- GET /cart → `Cart`; POST /cart/items `{ productId, quantity, variantId? }`; PATCH /cart/items/:id `{ quantity }`; DELETE /cart/items/:id; DELETE /cart. Mutations return the canonical Cart and invalidate only Cart.
-- POST /cart/coupon `{ code }`; DELETE /cart/coupon → Cart. These services are available for coupon UI integration.
-- Wishlist read/add/remove endpoints are implemented independently of the commerce flag. Profile editing uses `PATCH /account/profile` with `{ name, phone }`.
-- Order read/cancel/return endpoints are implemented under `/account/orders`, with `/orders` aliases. Their purchase snapshot contract is `CustomerOrder` in `src/types/account.ts`.
-- `POST /orders` for checkout creation remains proposed. It must enforce authoritative totals, ownership, transactions, inventory and idempotency; reusing a key with different input must return 409. Checkout/admin scaffolding in `src/types/order.ts` must be mapped to the purchase snapshot contract when these APIs are implemented.
-- POST /payments/session `{ orderId }` → `{ id, orderId, checkoutUrl }`; POST /payments/verify `{ orderId, paymentId }` → `{ verified, orderId }`. Backend chooses provider, verifies signatures/webhooks, checks payment amount/currency and ownership, and confirms the order. Session creation must also be idempotent for each order. Hosted provider redirects are validated against `lib/constants/payment.ts`. Configure provider success callback to `/checkout/success?orderId=...&paymentId=...`. Browser return parameters never prove payment success. Secrets belong only in NestJS.
-- GET /products/:id/reviews?page=&limit= → PageResult<Review>; POST same path `{ rating, comment }` → Review. Backend validates purchase eligibility/moderation as needed.
-- Cart totals `{ subtotal, discount, tax, shipping, total, currency }` are decimal strings calculated by NestJS. The checkout summary is the cart estimate; address-dependent shipping and tax must be reconciled in the backend order/payment provider before charging. Add a backend quote endpoint and UI confirmation if final prices can materially differ.
+Use Node 22.14+. Local frontend/API defaults are `http://localhost:3001` and `http://localhost:4000/api/v1`. Keep credentials in ignored backend environment files. Deploy both applications for the expanded CMS. Run backend schema setup during deployment; startup imports missing legacy content once without restoring deliberate deletions. Keep the migration content directory in the runtime image.
 
-### Admin
-
-- GET /admin/dashboard → `{ revenue, currency, orders, customers, lowStock }`.
-- GET /admin/products?page=&limit=&q= → PageResult<Product>; POST /admin/products → Product; PATCH/DELETE /admin/products/:id. Payload: ProductInput in `src/types/product.ts`.
-- GET /admin/orders?page=&limit=&status= → PageResult<Order>; PATCH /admin/orders/:id `{ status }`. Enforce allowed status transitions and verified payment state in the backend.
-- PATCH /admin/inventory/:id `{ stock }` → Product. Inventory list uses the paginated admin products endpoint.
-- GET/POST /admin/categories → Category[]/Category.
-- GET /admin/customers?page=&limit= → PageResult<User>.
-- GET/POST /admin/coupons → Coupon[]/Coupon.
-- GET /admin/reviews?page=&limit= → PageResult<Review>; DELETE /admin/reviews/:id.
-- GET /admin/analytics → `{ date, revenue: number, orders: number }[]`. Numbers here are chart values, not authoritative money calculations.
-
-All collections should add `total` to PageResult when available. Current pagination uses a full-page heuristic because the implemented catalog has no total count. For large catalogs, add a cursor or dedicated sitemap export API; the sitemap currently stops at 49,900 product URLs to stay within protocol limits. Add category sitemap entries when categories exist.
-
-Password recovery must use expiring single-use tokens and non-enumerating responses. No speculative `/auth/refresh` call is made against this session backend.
+For production cookies behind Render's HTTPS ingress, configure the trusted proxy addresses/CIDRs so secure cookies can be issued. The same-origin frontend transport supports SameSite=Lax. Preserve the existing database/Redis credentials and use the provider's TLS configuration for production.

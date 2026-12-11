@@ -1,116 +1,145 @@
 'use client';
-import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import type { Product } from '@/types/product';
 import type { StoreContent } from '@/types/content';
 import { ProductGrid } from '@/components/product/product-grid';
+import { ProductVideos } from '@/components/product/product-videos';
+import { BrandDirectory } from '@/components/product/brand-directory';
 import { RichContent } from '@/components/common/rich-content';
 import { Button } from '@/components/ui/button';
-import { brandCatalogHref } from '@/lib/constants/brands';
+import { useStoreContent } from '@/components/layout/content-provider';
+import { Hero } from './hero';
+import { Announcements } from './announcements';
+import { BlogCards } from './blog-section';
 
-export function ManagedHome({ content, products }: { content: StoreContent; products: Product[] }) {
+const columns: Record<number, string> = {
+  1: 'grid-cols-1',
+  2: 'sm:grid-cols-2',
+  3: 'sm:grid-cols-2 lg:grid-cols-3',
+  4: 'sm:grid-cols-2 lg:grid-cols-4',
+  5: 'sm:grid-cols-2 lg:grid-cols-5',
+  6: 'sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6',
+};
+export function ManagedHome({
+  content: initial,
+  products,
+}: {
+  content: StoreContent;
+  products?: Product[];
+}) {
+  const content = useStoreContent() ?? initial;
   const settings = content.settings[0];
-  const [slide, setSlide] = useState(0);
-  useEffect(() => {
-    if (
-      !settings?.carouselAutoplay ||
-      content.banners.length < 2 ||
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    )
-      return;
-    const timer = window.setInterval(
-      () => setSlide((s) => (s + 1) % content.banners.length),
-      settings.carouselInterval,
-    );
-    return () => clearInterval(timer);
-  }, [settings?.carouselAutoplay, settings?.carouselInterval, content.banners.length]);
   return (
     <>
       {content.banners.length > 0 && (
-        <section
-          className="border-b bg-surface"
-          aria-roledescription="carousel"
-          aria-label="Store highlights"
-        >
-          <div className="container grid">
-            {content.banners.map((b, i) => (
-              <div
-                key={b.id}
-                aria-hidden={i !== slide}
-                inert={i !== slide}
-                className={`${i === slide ? 'z-10 opacity-100' : 'pointer-events-none opacity-0'} col-start-1 row-start-1 grid min-w-0 items-center gap-8 py-12 lg:min-h-[580px] lg:grid-cols-2`}
-              >
-                <div>
-                  <h1 className="text-4xl font-semibold tracking-tight text-secondary sm:text-5xl">
-                    {b.heading}
-                  </h1>
-                  <p className="mt-5 text-lg text-muted-foreground">{b.description}</p>
-                  {b.href && b.buttonLabel && (
-                    <Button className="mt-8" asChild>
-                      <Link href={b.href}>{b.buttonLabel}</Link>
-                    </Button>
-                  )}
-                </div>
-                <picture>
-                  <source media="(max-width: 767px)" srcSet={b.mobileImage || b.desktopImage} />
-                  <img
-                    src={b.desktopImage}
-                    alt={b.heading}
-                    className="aspect-[4/3] w-full rounded-3xl object-contain"
-                  />
-                </picture>
-              </div>
-            ))}
-          </div>
-          <div className="container flex justify-center gap-3 pb-6">
-            {content.banners.map((b, i) => (
-              <button
-                key={b.id}
-                aria-label={`Show banner ${i + 1}`}
-                aria-pressed={slide === i}
-                className={`h-3 w-9 rounded-full ${slide === i ? 'bg-primary' : 'bg-border'}`}
-                onClick={() => setSlide(i)}
-              />
-            ))}
-          </div>
-        </section>
+        <Hero
+          banners={content.banners}
+          autoplay={settings?.carouselAutoplay ?? false}
+          interval={settings?.carouselInterval ?? 5000}
+        />
       )}
       {settings?.announcement && (
-        <div className="border-b bg-accent px-5 py-4 text-center font-medium">
-          {settings.announcement}
-        </div>
+        <Announcements
+          messages={settings.announcement.split('\n').filter(Boolean)}
+          label={settings.announcementLabel}
+        />
       )}
-      {content.sections.map((s) => (
-        <section
-          id={s.slug}
-          key={s.id}
-          className="scroll-mt-24 border-b py-16 even:bg-surface sm:py-20"
-        >
-          <div className="container">
-            <h2 className="text-3xl font-bold sm:text-4xl">{s.heading}</h2>
-            {s.description && (
-              <p className="mt-4 max-w-3xl text-lg text-muted-foreground">{s.description}</p>
-            )}
-            <div className="mt-8">
+      {content.sections.map((s) => {
+        const items =
+          s.items?.filter((i) => i.active !== false).sort((a, b) => a.sortOrder - b.sortOrder) ??
+          [];
+        const videos =
+          s.videoSource === 'inline' || (!s.videoSource && s.videos?.length)
+            ? (s.videos ?? [])
+            : (content.videos ?? [])
+                .filter((v) => v.homepage)
+                .map((v) => ({ ...v, title: v.name }));
+        return (
+          <section
+            id={s.slug}
+            key={s.id}
+            aria-labelledby={
+              s.heading && s.type !== 'videos' ? `section-${s.id}-heading` : undefined
+            }
+            className={`scroll-mt-24 border-b py-16 sm:py-20 ${s.background === 'surface' ? 'bg-surface' : s.background === 'navy' ? 'bg-secondary text-secondary-foreground' : ''}`}
+          >
+            <div className={`container ${s.layout === 'centered' ? 'text-center' : ''}`}>
+              {s.type !== 'videos' && (
+                <div className="mb-8 flex flex-wrap items-end justify-between gap-5">
+                  <div className={s.layout === 'centered' ? 'mx-auto' : ''}>
+                    {s.eyebrow && (
+                      <p className="text-xs font-bold tracking-widest text-primary uppercase">
+                        {s.eyebrow}
+                      </p>
+                    )}
+                    {s.heading && (
+                      <h2
+                        id={`section-${s.id}-heading`}
+                        className="mt-3 text-3xl font-bold sm:text-4xl"
+                      >
+                        {s.heading}
+                      </h2>
+                    )}
+                    {s.description && (
+                      <p className="mt-4 max-w-3xl text-lg text-muted-foreground">
+                        {s.description}
+                      </p>
+                    )}
+                  </div>
+                  {s.type !== 'contact' && s.links?.length > 0 && (
+                    <div className="flex flex-wrap gap-3">
+                      {s.links.map((l) => (
+                        <Link
+                          key={l.href}
+                          className="py-2 text-sm font-semibold text-primary hover:underline"
+                          href={l.href}
+                        >
+                          {l.label}
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
               {s.type === 'products' && (
                 <ProductGrid
                   products={
                     content.productCollections[s.id] ??
                     products
-                      .filter((p) =>
+                      ?.filter((p) =>
                         s.productIds.length
                           ? s.productIds.includes(p.id)
                           : !s.productFlag || p.flags?.includes(s.productFlag),
                       )
-                      .slice(0, 12)
+                      .slice(0, 12) ??
+                    []
                   }
                 />
               )}
               {s.type === 'content' && (
-                <div className={`grid gap-8 ${s.image ? 'md:grid-cols-2' : ''}`}>
-                  <RichContent content={s.content} />
-                  {s.image && (
+                <div
+                  className={`grid items-center gap-8 ${s.layout === 'split' || s.image ? 'md:grid-cols-2' : ''}`}
+                >
+                  <div>
+                    <RichContent content={s.content} />
+                    {s.badge && (
+                      <p className="mt-6 inline-block rounded-xl border bg-accent px-4 py-3 font-semibold text-accent-foreground">
+                        {s.badge}
+                      </p>
+                    )}
+                    <div className="mt-5 flex flex-wrap gap-2">
+                      {items.map((i, index) => (
+                        <span
+                          key={index}
+                          className="rounded-full border bg-surface px-3 py-2 text-sm"
+                        >
+                          {i.title}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  {s.image ? (
                     <Image
                       src={s.image}
                       alt={s.heading}
@@ -118,77 +147,127 @@ export function ManagedHome({ content, products }: { content: StoreContent; prod
                       height={600}
                       className="w-full rounded-2xl object-contain"
                     />
+                  ) : (
+                    (s.visualTitle || s.visualDescription) && (
+                      <div className="studio-visual rounded-3xl p-10 text-secondary-foreground">
+                        <p className="text-3xl font-bold">{s.visualTitle}</p>
+                        <p className="mt-5 text-white/75">{s.visualDescription}</p>
+                      </div>
+                    )
                   )}
                 </div>
               )}
-              {s.type === 'brands' && (
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                  {content.brands.map((b) => (
-                    <article key={b.id} className="rounded-xl border bg-background p-5">
-                      {b.logo && (
+              {['cards', 'testimonials', 'stats'].includes(s.type) && (
+                <div
+                  className={`grid gap-5 ${s.type === 'stats' ? 'grid-cols-2 lg:grid-cols-4' : (columns[s.columns] ?? columns[3])}`}
+                >
+                  {items.map((i, index) => (
+                    <article
+                      key={index}
+                      className={`min-w-0 ${s.type === 'stats' ? 'text-center' : 'rounded-2xl border bg-background p-6 text-foreground shadow-xs'}`}
+                    >
+                      {i.image && (
                         <Image
-                          src={b.logo}
+                          src={i.image}
                           alt=""
-                          width={160}
-                          height={80}
-                          className="mb-4 h-20 w-full object-contain"
+                          width={400}
+                          height={240}
+                          className="mb-5 h-28 w-full object-contain"
                         />
                       )}
-                      <h3 className="font-semibold">
-                        <Link href={brandCatalogHref(b.name)}>{b.name}</Link>
+                      {s.type === 'stats' && (
+                        <p className="text-4xl font-bold text-primary">
+                          {i.value}
+                          <span>{i.suffix}</span>
+                        </p>
+                      )}
+                      {i.rating > 0 && (
+                        <p aria-label={`${i.rating} out of 5 stars`} className="mb-3 text-primary">
+                          {'★'.repeat(i.rating)}
+                          {'☆'.repeat(5 - i.rating)}
+                        </p>
+                      )}
+                      <h3 className="mt-2 text-lg font-semibold">
+                        {i.href ? (
+                          <Link href={i.href} className="hover:text-primary">
+                            {i.title}
+                          </Link>
+                        ) : (
+                          i.title
+                        )}
                       </h3>
-                      <p className="mt-2 text-sm text-muted-foreground">{b.description}</p>
-                      {b.url && (
-                        <a
-                          href={b.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="mt-3 block text-sm text-primary"
-                        >
-                          Official website
-                        </a>
+                      {i.subtitle && (
+                        <p className="mt-2 text-sm text-muted-foreground">{i.subtitle}</p>
+                      )}
+                      {i.description && (
+                        <p className="mt-3 leading-relaxed text-muted-foreground">
+                          {i.description}
+                        </p>
                       )}
                     </article>
+                  ))}
+                </div>
+              )}
+              {s.type === 'brands' && <BrandDirectory brands={content.brands} />}
+              {s.type === 'categories' && (
+                <div className={`grid gap-5 ${columns[s.columns] ?? columns[3]}`}>
+                  {content.categories.map((c) => (
+                    <Link
+                      key={c.id}
+                      href={`/categories/${c.slug}`}
+                      className="rounded-xl border bg-background p-6"
+                    >
+                      <h3 className="text-xl font-semibold">{c.name}</h3>
+                      <p className="mt-3 text-muted-foreground">{c.description}</p>
+                    </Link>
                   ))}
                 </div>
               )}
               {s.type === 'faq' &&
-                s.faqs.map((f) => (
-                  <details key={f.question} className="mb-3 rounded-xl border bg-background p-5">
+                s.faqs.map((f, index) => (
+                  <details
+                    key={index}
+                    className="mb-3 rounded-xl border bg-background p-5 text-foreground"
+                  >
                     <summary className="cursor-pointer font-semibold">{f.question}</summary>
-                    <p className="mt-3">{f.answer}</p>
+                    <p className="mt-3 leading-relaxed">{f.answer}</p>
                   </details>
                 ))}
               {s.type === 'videos' && (
-                <div className="grid gap-5 md:grid-cols-3">
-                  {s.videos.map((v) => (
-                    <article key={v.url} className="rounded-xl border bg-background p-4">
-                      {v.thumbnail && (
-                        <Image
-                          src={v.thumbnail}
-                          alt=""
-                          width={640}
-                          height={360}
-                          className="mb-4 w-full rounded-lg"
-                        />
+                <ProductVideos videos={videos} heading={s.heading} description={s.description} />
+              )}
+              {s.type === 'blog' && <BlogCards posts={content.blogs ?? []} />}
+              {s.type === 'contact' && (
+                <div className="grid gap-8 rounded-2xl border bg-background p-6 text-foreground md:grid-cols-2 sm:p-8">
+                  <div>
+                    <address className="whitespace-pre-line not-italic">
+                      {settings?.address}
+                    </address>
+                    <div className="mt-5 flex flex-col gap-3">
+                      {settings?.phone && <a href={`tel:${settings.phone}`}>{settings.phone}</a>}
+                      {settings?.supportPhone && (
+                        <a href={`tel:${settings.supportPhone}`}>{settings.supportPhone}</a>
                       )}
-                      <h3 className="font-semibold">{v.title}</h3>
-                      <a
-                        className="mt-3 inline-block text-primary underline"
-                        href={v.url}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        Watch video
-                      </a>
-                    </article>
-                  ))}
+                      {settings?.email && <a href={`mailto:${settings.email}`}>{settings.email}</a>}
+                    </div>
+                  </div>
+                  <div>
+                    <RichContent content={s.content} />
+                    <div className="mt-5 flex flex-wrap gap-3">
+                      {s.links?.map((l) => (
+                        <Button asChild key={l.href}>
+                          <Link href={l.href}>{l.label}</Link>
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               )}
+              {s.disclosure && <p className="mt-6 text-sm text-muted-foreground">{s.disclosure}</p>}
             </div>
-          </div>
-        </section>
-      ))}
+          </section>
+        );
+      })}
       {content.campaigns.map((c) => (
         <section className="container py-12" key={c.id}>
           <h2 className="text-2xl font-bold">{c.name}</h2>

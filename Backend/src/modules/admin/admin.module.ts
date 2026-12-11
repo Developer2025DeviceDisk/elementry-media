@@ -8,6 +8,7 @@ import { CommerceService } from "./commerce.service";
 import { CartController, CheckoutController } from "./commerce.controller";
 import { MediaController } from "./media.controller";
 import { ReviewsController } from "./reviews.controller";
+import { SiteContentMigration } from "./site-content.migration";
 
 @Module({
   controllers: [
@@ -24,6 +25,7 @@ import { ReviewsController } from "./reviews.controller";
     OperationsService,
     CommerceService,
     PasswordService,
+    SiteContentMigration,
   ],
   exports: [AdminService, OperationsService],
 })

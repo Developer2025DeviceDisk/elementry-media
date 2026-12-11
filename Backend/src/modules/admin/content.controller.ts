@@ -1,4 +1,10 @@
-import { Controller, Get, NotFoundException, Param } from "@nestjs/common";
+import {
+  Controller,
+  Get,
+  NotFoundException,
+  Param,
+  Query,
+} from "@nestjs/common";
 import { Public } from "../../common/security/access";
 import { AdminService, recordView } from "./admin.service";
 import { serializeProduct } from "../products/products.service";
@@ -8,7 +14,7 @@ import { serializeProduct } from "../products/products.service";
 export class ContentController {
   constructor(private readonly admin: AdminService) {}
   @Get()
-  async content() {
+  async content(@Query("version") version?: string) {
     const records = await this.admin.records
       .find({
         kind: {
@@ -22,6 +28,8 @@ export class ContentController {
             "brands",
             "categories",
             "campaigns",
+            "blogs",
+            "videos",
           ],
         },
         "data.active": { $ne: false },
@@ -33,7 +41,7 @@ export class ContentController {
         records
           .filter((r) => r.kind === "sections" && r.data.type === "products")
           .map(async (r) => {
-            const ids = r.data.productIds as string[];
+            const ids = (r.data.productIds ?? []) as string[];
             const flag = r.data.productFlag as string;
             const products = await this.admin.mongo.products
               .find({
@@ -52,9 +60,23 @@ export class ContentController {
       ),
     );
     const now = Date.now();
-    const homepageConfigured = Boolean(
-      await this.admin.records.findOne({ _id: "homepage-state" }),
-    );
+    const productRevision = await this.admin.mongo.products
+      .aggregate([
+        {
+          $group: {
+            _id: null,
+            latest: { $max: "$updatedAt" },
+            count: { $sum: 1 },
+          },
+        },
+      ])
+      .next();
+    const migration = await this.admin.records.findOne({
+      _id: "site-content-v1",
+    });
+    const homepageConfigured = migration
+      ? version === "2" || Boolean(migration.data.customHome)
+      : Boolean(await this.admin.records.findOne({ _id: "homepage-state" }));
     return {
       ...Object.fromEntries(
         [
@@ -67,6 +89,8 @@ export class ContentController {
           "brands",
           "categories",
           "campaigns",
+          "blogs",
+          "videos",
         ].map((kind) => [
           kind,
           records
@@ -84,7 +108,17 @@ export class ContentController {
       ),
       productCollections,
       homepageConfigured,
+      revision: `${records.reduce((latest, r) => Math.max(latest, r.updatedAt.getTime()), 0)}:${productRevision?.latest?.getTime() ?? 0}:${productRevision?.count ?? 0}`,
     };
+  }
+  @Get("blogs/:slug") async blog(@Param("slug") slug: string) {
+    const post = await this.admin.records.findOne({
+      kind: "blogs",
+      "data.slug": slug,
+      "data.active": true,
+    });
+    if (!post) throw new NotFoundException("Article not found");
+    return recordView(post);
   }
   @Get("pages/:slug") async page(@Param("slug") slug: string) {
     const page = await this.admin.records.findOne({
@@ -98,12 +132,15 @@ export class ContentController {
   @Get("sitemap") async sitemap() {
     return (
       await this.admin.records
-        .find({ kind: { $in: ["pages", "categories"] }, "data.active": true })
+        .find({
+          kind: { $in: ["pages", "categories", "blogs"] },
+          "data.active": true,
+        })
         .project({ kind: 1, "data.slug": 1, updatedAt: 1 })
         .limit(10000)
         .toArray()
     ).map((r) => ({
-      path: `/${r.kind === "pages" ? "pages" : "categories"}/${r.data.slug}`,
+      path: `/${r.kind === "blogs" ? "blog" : r.kind}/${r.data.slug}`,
       updatedAt: r.updatedAt.toISOString(),
     }));
   }

@@ -12,8 +12,9 @@ export class MongoDbService implements OnModuleInit, OnModuleDestroy {
   readonly db: Db;
   constructor(config: ConfigService<Environment, true>) {
     this.client = new MongoClient(config.get('MONGODB_URI', { infer: true }), {
-      serverSelectionTimeoutMS: 5000, connectTimeoutMS: 5000, socketTimeoutMS: 10000,
+      serverSelectionTimeoutMS: 5000, connectTimeoutMS: 5000, socketTimeoutMS: 60000,
       maxPoolSize: 20, minPoolSize: 0, maxIdleTimeMS: 60000,
+      compressors: ['zlib'],
       appName: 'elementry-commerce-api',
     });
     this.db = this.client.db(config.get('MONGODB_DATABASE', { infer: true }));

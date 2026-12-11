@@ -11,6 +11,7 @@ import { ProductDetails } from '@/components/product/product-details';
 import { ProductContent } from '@/components/product/product-content';
 import { ReviewList } from '@/components/product/review-list';
 import { ProductVideos } from '@/components/product/product-videos';
+import { getStoreContent } from '@/lib/api/content.server';
 interface Props {
   params: Promise<{ slug: string }>;
 }
@@ -56,6 +57,20 @@ export default async function ProductPage({ params }: Props) {
     );
   }
   const product = result.product;
+  const content = await getStoreContent();
+  const settings = content?.settings[0];
+  const brand = content?.brands.find((b) => b.name.toLowerCase() === product.brand?.toLowerCase());
+  const category = content?.categories.find((c) => c.slug === product.category);
+  const videos = [
+    ...new Map(
+      [
+        ...(content?.videos ?? [])
+          .filter((v) => v.productSkus.includes(product.sku))
+          .map((v) => ({ ...v, title: v.name })),
+        ...(product.videos ?? []),
+      ].map((v) => [v.url, v] as const),
+    ).values(),
+  ];
   if (slug !== productSlug(product)) permanentRedirect(`/products/${productSlug(product)}`);
   return (
     <div className="container py-8">
@@ -65,7 +80,7 @@ export default async function ProductPage({ params }: Props) {
           ...(product.category
             ? [
                 {
-                  label: product.category === 'show' ? 'Show' : product.category,
+                  label: category?.name ?? product.category,
                   href: `/categories/${encodeURIComponent(product.category)}`,
                 },
               ]
@@ -75,10 +90,14 @@ export default async function ProductPage({ params }: Props) {
       />
       <div className="grid items-start gap-8 lg:grid-cols-2 lg:gap-12">
         <ProductGallery images={product.images} name={product.name} />
-        <ProductDetails product={product} />
+        <ProductDetails product={product} brand={brand} />
       </div>
       <ProductContent product={product} />
-      <ProductVideos sku={product.sku} />
+      <ProductVideos
+        videos={videos}
+        heading={settings?.videoHeading ?? ''}
+        description={settings?.videoDescription ?? ''}
+      />
       <ReviewList productId={product.id} />
       <script
         type="application/ld+json"

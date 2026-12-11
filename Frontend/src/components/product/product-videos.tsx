@@ -4,19 +4,37 @@ import { useId, useRef, useState } from 'react';
 import Image from 'next/image';
 import { ChevronLeft, ChevronRight, Play } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import {
-  featuredProductVideos,
-  productVideos,
-  type ProductVideo,
-} from '@/lib/constants/product-videos';
+import type { Video } from '@/types/content';
+import { videoEmbed } from '@/lib/video';
 
-export function ProductVideos({ sku }: { sku?: string }) {
-  const videos = sku ? productVideos[sku] : featuredProductVideos;
-  if (!videos?.length) return null;
-  return <VideoCarousel key={sku ?? 'featured'} videos={videos} />;
+export function ProductVideos({
+  videos,
+  heading,
+  description,
+}: {
+  videos: readonly Video[];
+  heading: string;
+  description: string;
+}) {
+  if (!videos.length) return null;
+  return (
+    <VideoCarousel
+      key={videos.map((v) => v.url).join('|')}
+      videos={videos}
+      heading={heading}
+      description={description}
+    />
+  );
 }
-
-function VideoCarousel({ videos }: { videos: readonly ProductVideo[] }) {
+function VideoCarousel({
+  videos,
+  heading,
+  description,
+}: {
+  videos: readonly Video[];
+  heading: string;
+  description: string;
+}) {
   const [active, setActive] = useState(0);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
   const id = useId();
@@ -34,11 +52,9 @@ function VideoCarousel({ videos }: { videos: readonly ProductVideo[] }) {
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2 id={`${id}-heading`} className="text-2xl font-bold">
-            Product videos
+            {heading}
           </h2>
-          <p className="mt-3 text-muted-foreground">
-            Product demonstrations and practical guides from the manufacturers.
-          </p>
+          <p className="mt-3 text-muted-foreground">{description}</p>
         </div>
         {multiple && (
           <div className="flex shrink-0 items-center gap-3">
@@ -114,7 +130,7 @@ function VideoCarousel({ videos }: { videos: readonly ProductVideo[] }) {
           >
             {videos.map((video, index) => (
               <figure
-                key={video.youtubeId}
+                key={video.url}
                 role="group"
                 aria-roledescription="slide"
                 aria-label={`${index + 1} of ${videos.length}: ${video.title}`}
@@ -123,45 +139,62 @@ function VideoCarousel({ videos }: { videos: readonly ProductVideo[] }) {
                 className="min-w-0 w-full shrink-0"
               >
                 <div className="relative aspect-video overflow-hidden bg-secondary">
-                  <Image
-                    src={`/images/videos/${video.youtubeId}.jpg`}
-                    alt=""
-                    fill
-                    sizes="(max-width: 1023px) 90vw, 1024px"
-                    className="object-cover"
-                  />
-                  {index === active && (
-                    <iframe
-                      key={video.youtubeId}
-                      src={`https://www.youtube-nocookie.com/embed/${video.youtubeId}`}
-                      title={video.title}
-                      loading="lazy"
-                      className="absolute inset-0 h-full w-full border-0"
-                      referrerPolicy="strict-origin-when-cross-origin"
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                      allowFullScreen
+                  {video.thumbnail && (
+                    <Image
+                      src={video.thumbnail}
+                      alt=""
+                      fill
+                      sizes="(max-width: 1023px) 90vw, 1024px"
+                      className="object-cover"
                     />
                   )}
+                  {index === active &&
+                    (videoEmbed(video.url) ? (
+                      <iframe
+                        key={video.url}
+                        src={videoEmbed(video.url)!}
+                        title={video.title}
+                        loading="lazy"
+                        className="absolute inset-0 h-full w-full border-0"
+                        referrerPolicy="strict-origin-when-cross-origin"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                        allowFullScreen
+                      />
+                    ) : (
+                      <video
+                        src={video.url}
+                        poster={video.thumbnail || undefined}
+                        title={video.title}
+                        controls
+                        preload="metadata"
+                        className="absolute inset-0 h-full w-full"
+                      />
+                    ))}
                 </div>
                 <figcaption className="touch-pan-y p-5 sm:p-6">
                   <p className="font-semibold">{video.title}</p>
                   <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm">
                     <a
-                      href={`https://www.youtube.com/watch?v=${video.youtubeId}`}
+                      href={video.url}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-primary underline underline-offset-4"
                     >
-                      Watch on YouTube<span className="sr-only"> (opens in a new tab)</span>
+                      {videoEmbed(video.url)?.includes('youtube-nocookie.com')
+                        ? 'Watch on YouTube'
+                        : 'Open video'}
+                      <span className="sr-only"> (opens in a new tab)</span>
                     </a>
-                    <a
-                      href={video.source}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-muted-foreground underline underline-offset-4"
-                    >
-                      Manufacturer source<span className="sr-only"> (opens in a new tab)</span>
-                    </a>
+                    {video.source && (
+                      <a
+                        href={video.source}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-muted-foreground underline underline-offset-4"
+                      >
+                        Source<span className="sr-only"> (opens in a new tab)</span>
+                      </a>
+                    )}
                   </div>
                 </figcaption>
               </figure>
@@ -176,7 +209,7 @@ function VideoCarousel({ videos }: { videos: readonly ProductVideo[] }) {
             {videos.map((video, index) => (
               <button
                 type="button"
-                key={video.youtubeId}
+                key={video.url}
                 aria-label={`Show video ${index + 1}: ${video.title}`}
                 aria-pressed={active === index}
                 aria-controls={`${id}-slides`}
@@ -184,13 +217,15 @@ function VideoCarousel({ videos }: { videos: readonly ProductVideo[] }) {
                 className={`group flex min-w-0 items-center gap-3 rounded-xl border p-3 text-left transition-colors hover:bg-accent/50 sm:flex-col sm:items-start lg:flex-row lg:items-center ${active === index ? 'border-primary bg-accent ring-1 ring-primary' : 'bg-background'}`}
               >
                 <span className="relative aspect-video w-24 shrink-0 overflow-hidden rounded-lg bg-secondary sm:w-full lg:w-24">
-                  <Image
-                    src={`/images/videos/${video.youtubeId}.jpg`}
-                    alt=""
-                    fill
-                    sizes="(min-width: 1024px) 96px, (min-width: 640px) 30vw, 96px"
-                    className="object-cover"
-                  />
+                  {video.thumbnail && (
+                    <Image
+                      src={video.thumbnail}
+                      alt=""
+                      fill
+                      sizes="(min-width: 1024px) 96px, (min-width: 640px) 30vw, 96px"
+                      className="object-cover"
+                    />
+                  )}
                   <span className="absolute inset-0 flex items-center justify-center bg-black/20">
                     <Play aria-hidden="true" className="size-5 fill-white text-white" />
                   </span>

@@ -21,6 +21,7 @@ export interface Product {
   updatedAt: string;
   slug?: string;
   images?: string[];
+  videos?: import('./content').Video[];
   brand?: string;
   categoryId?: string;
   rating?: number;

@@ -15,6 +15,8 @@ export const permissions = [
   "banners",
   "sections",
   "pages",
+  "blogs",
+  "videos",
   "menus",
   "footer",
   "socials",
@@ -33,6 +35,7 @@ export const defaultPermissions: Record<string, readonly string[]> = {
     "brands",
     "inventory",
     "reviews",
+    "videos",
   ],
   ORDER_MANAGER: [
     "dashboard",
@@ -46,6 +49,8 @@ export const defaultPermissions: Record<string, readonly string[]> = {
     "banners",
     "sections",
     "pages",
+    "blogs",
+    "videos",
     "menus",
     "footer",
     "socials",
@@ -95,6 +100,47 @@ const ordered = {
   active: z.boolean().default(true),
   sortOrder: z.number().int().min(0).max(100000).default(0),
 };
+const videoUrl = link.refine((value) => {
+  if (
+    /^\/media\/[a-f0-9-]{36}$/i.test(value) ||
+    /\.(?:mp4|webm)(?:\?.*)?$/i.test(value)
+  )
+    return true;
+  try {
+    const u = new URL(value);
+    if (
+      [
+        "youtube.com",
+        "www.youtube.com",
+        "m.youtube.com",
+        "youtu.be",
+        "youtube-nocookie.com",
+        "www.youtube-nocookie.com",
+      ].includes(u.hostname)
+    ) {
+      const id =
+        u.hostname === "youtu.be"
+          ? u.pathname.slice(1)
+          : u.searchParams.get("v") ||
+            u.pathname.match(/^\/(?:embed|shorts)\/([^/]+)/)?.[1];
+      return Boolean(id && /^[\w-]{11}$/.test(id));
+    }
+    return (
+      ["vimeo.com", "www.vimeo.com", "player.vimeo.com"].includes(u.hostname) &&
+      /^(?:\/video)?\/\d+$/.test(u.pathname)
+    );
+  } catch {
+    return false;
+  }
+}, "Use an uploaded video, MP4/WebM URL, or a valid YouTube/Vimeo video link");
+export const videoSchema = z
+  .object({
+    title: name,
+    url: videoUrl,
+    thumbnail: optionalImage,
+    source: optionalLink,
+  })
+  .strict();
 export const variantSchema = z
   .object({
     id: z.string().uuid(),
@@ -123,6 +169,7 @@ export const productSchema = z
     slug: slug.optional(),
     availability: z.literal("on-request").optional(),
     images: z.array(image).max(20).optional(),
+    videos: z.array(videoSchema).max(30).optional(),
     features: z.array(name).max(40).optional(),
     specifications: z
       .array(
@@ -220,11 +267,19 @@ export const resourceSchemas = {
     .object({
       name,
       heading: name,
+      eyebrow: text(200).default(""),
       description: text(5000).default(""),
       desktopImage: image,
       mobileImage: optionalImage,
+      imageAlt: text(300).default(""),
+      imageCaption: text(200).default(""),
+      imageOverline: text(200).default(""),
+      imageFooter: text(200).default(""),
+      icon: z.enum(["radio", "monitor", "video"]).default("radio"),
       buttonLabel: text(100).default(""),
       href: optionalLink,
+      secondaryLabel: text(100).default(""),
+      secondaryHref: optionalLink,
       ...ordered,
     })
     .strict(),
@@ -232,8 +287,50 @@ export const resourceSchemas = {
     .object({
       name,
       slug,
-      type: z.enum(["content", "products", "videos", "brands", "faq"]),
+      type: z.enum([
+        "content",
+        "products",
+        "videos",
+        "brands",
+        "faq",
+        "stats",
+        "cards",
+        "testimonials",
+        "blog",
+        "categories",
+        "contact",
+      ]),
       heading: text(200).default(""),
+      eyebrow: text(200).default(""),
+      layout: z.enum(["standard", "split", "centered"]).default("standard"),
+      background: z.enum(["plain", "surface", "navy"]).default("plain"),
+      columns: z.number().int().min(1).max(6).default(3),
+      badge: text(300).default(""),
+      visualTitle: text(300).default(""),
+      visualDescription: text(2000).default(""),
+      disclosure: text(2000).default(""),
+      links: z
+        .array(z.object({ label: name, href: link }).strict())
+        .max(30)
+        .default([]),
+      items: z
+        .array(
+          z
+            .object({
+              title: text(300).default(""),
+              description: text(5000).default(""),
+              image: optionalImage,
+              href: optionalLink,
+              subtitle: text(500).default(""),
+              value: text(100).default(""),
+              suffix: text(100).default(""),
+              rating: z.number().int().min(0).max(5).default(0),
+              ...ordered,
+            })
+            .strict(),
+        )
+        .max(100)
+        .default([]),
       description: text(5000).default(""),
       content: text(50000).default(""),
       image: optionalImage,
@@ -241,18 +338,8 @@ export const resourceSchemas = {
         .enum(["", "featured", "trending", "new-arrival", "best-seller"])
         .default(""),
       productIds: z.array(z.string().uuid()).max(100).default([]),
-      videos: z
-        .array(
-          z
-            .object({
-              title: name,
-              url: z.string().url().startsWith("https://").max(1000),
-              thumbnail: optionalImage,
-            })
-            .strict(),
-        )
-        .max(30)
-        .default([]),
+      videoSource: z.enum(["library", "inline"]).default("library"),
+      videos: z.array(videoSchema).max(30).default([]),
       faqs: z
         .array(z.object({ question: name, answer: text(5000).min(1) }).strict())
         .max(100)
@@ -265,7 +352,32 @@ export const resourceSchemas = {
       name,
       slug,
       content: text(100000).default(""),
+      template: z.enum(["standard", "contact"]).default("standard"),
       seo: seo.default({}),
+      ...ordered,
+    })
+    .strict(),
+  blogs: z
+    .object({
+      name,
+      slug,
+      excerpt: text(2000).default(""),
+      image: optionalImage,
+      category: text(200).default(""),
+      readTime: text(100).default(""),
+      content: text(100000).default(""),
+      seo: seo.default({}),
+      ...ordered,
+    })
+    .strict(),
+  videos: z
+    .object({
+      name,
+      url: videoUrl,
+      thumbnail: optionalImage,
+      source: optionalLink,
+      productSkus: z.array(text(64).min(1)).max(500).default([]),
+      homepage: z.boolean().default(false),
       ...ordered,
     })
     .strict(),
@@ -307,6 +419,23 @@ export const resourceSchemas = {
   settings: z
     .object({
       name,
+      brandText: text(200).default(""),
+      whatsappNumber: z
+        .union([z.string().regex(/^[1-9][0-9]{6,14}$/), z.literal("")])
+        .default(""),
+      authTitle: text(300).default(""),
+      authDescription: text(2000).default(""),
+      authFooter: text(500).default(""),
+      blogEyebrow: text(200).default(""),
+      copyrightText: text(500).default(""),
+      announcementLabel: text(200).default(""),
+      catalogTitle: text(200).default(""),
+      catalogEyebrow: text(200).default(""),
+      catalogDescription: text(2000).default(""),
+      blogTitle: text(200).default(""),
+      blogDescription: text(2000).default(""),
+      videoHeading: text(200).default(""),
+      videoDescription: text(2000).default(""),
       logo: optionalImage,
       favicon: optionalImage,
       email: z.union([z.string().email(), z.literal("")]).default(""),

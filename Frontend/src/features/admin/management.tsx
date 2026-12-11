@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { createContext, useCallback, useContext, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { RichContent } from '@/components/common/rich-content';
@@ -8,10 +8,13 @@ import { apiErrorMessage } from '@/lib/api/errors';
 import {
   useManagementListQuery,
   useManagementWriteMutation,
-  useUploadImageMutation,
+  useUploadMediaMutation,
   type ManagementRecord,
 } from '@/store/api/managementApi';
 import { defaultFields, managementFields, managementTitles, type Field } from './management-fields';
+const UploadContext = createContext<(busy: boolean) => void>(() => {});
+const rankRows = (rows: Record<string, unknown>[]) =>
+  rows.map((row, index) => (Object.hasOwn(row, 'sortOrder') ? { ...row, sortOrder: index } : row));
 
 function Fields({
   fields,
@@ -24,35 +27,40 @@ function Fields({
   change: (values: Record<string, unknown>) => void;
   prefix?: string;
 }) {
-  const [upload, uploading] = useUploadImageMutation();
+  const [upload, uploading] = useUploadMediaMutation();
   const [failure, setFailure] = useState('');
-  async function imageFile(file: File, field: Field) {
+  const onUpload = useContext(UploadContext);
+  async function imageFiles(files: File[], field: Field) {
     setFailure('');
+    onUpload(true);
     try {
-      if (
-        file.size > 5 * 1024 * 1024 ||
-        !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)
-      )
-        throw new Error('Choose a PNG, JPEG or WebP image up to 5 MB.');
-      const base64 = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result).split(',')[1]);
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-      });
-      const result = await upload({ name: file.name, mime: file.type, base64 }).unwrap();
-      change({
-        ...values,
-        [field.key]:
-          field.type === 'lines'
-            ? [
-                ...(Array.isArray(values[field.key]) ? (values[field.key] as string[]) : []),
-                result.url,
-              ]
-            : result.url,
-      });
+      const current = Array.isArray(values[field.key]) ? (values[field.key] as string[]) : [];
+      if (field.key === 'images' && current.length + files.length > 20)
+        throw new Error('A product can have up to 20 images.');
+      for (const file of files) {
+        const video = field.type === 'video';
+        if (
+          file.size > (video ? 64 : 5) * 1024 * 1024 ||
+          !(
+            video ? ['video/mp4', 'video/webm'] : ['image/png', 'image/jpeg', 'image/webp']
+          ).includes(file.type)
+        )
+          throw new Error(
+            video
+              ? 'Choose an MP4 or WebM video up to 64 MB.'
+              : 'Choose PNG, JPEG or WebP images up to 5 MB each.',
+          );
+      }
+      const urls = [...current];
+      for (const file of files) {
+        const result = await upload(file).unwrap();
+        urls.push(result.url);
+        change({ ...values, [field.key]: field.key === 'images' ? [...urls] : result.url });
+      }
     } catch (e) {
       setFailure(e instanceof Error ? e.message : apiErrorMessage(e));
+    } finally {
+      onUpload(false);
     }
   }
   return (
@@ -75,7 +83,11 @@ function Fields({
             </fieldset>
           );
         if (field.type === 'array') {
-          const rows = Array.isArray(value) ? (value as Record<string, unknown>[]) : [];
+          const rows = Array.isArray(value)
+            ? [...(value as Record<string, unknown>[])].sort(
+                (a, b) => Number(a.sortOrder ?? 0) - Number(b.sortOrder ?? 0),
+              )
+            : [];
           return (
             <fieldset key={id} className="min-w-0 space-y-4 rounded-xl border p-4 sm:col-span-2">
               <legend className="px-2 font-medium">{field.label}</legend>
@@ -96,7 +108,7 @@ function Fields({
                       onClick={() => {
                         const next = [...rows];
                         [next[i - 1], next[i]] = [next[i], next[i - 1]];
-                        set(next);
+                        set(rankRows(next));
                       }}
                     >
                       Move up
@@ -109,7 +121,7 @@ function Fields({
                       onClick={() => {
                         const next = [...rows];
                         [next[i + 1], next[i]] = [next[i], next[i + 1]];
-                        set(next);
+                        set(rankRows(next));
                       }}
                     >
                       Move down
@@ -132,6 +144,8 @@ function Fields({
                   const row = defaultFields(field.fields ?? []);
                   if (Object.hasOwn(row, 'id') && field.key === 'variants')
                     row.id = crypto.randomUUID();
+                  if (Object.hasOwn(row, 'sortOrder'))
+                    row.sortOrder = Math.max(-1, ...rows.map((r) => Number(r.sortOrder ?? 0))) + 1;
                   set([...rows, row]);
                 }}
               >
@@ -164,7 +178,7 @@ function Fields({
               >
                 {field.options?.map((o) => (
                   <option value={o} key={o}>
-                    {o || 'None'}
+                    {field.optionLabels?.[o] ?? (o || 'None')}
                   </option>
                 ))}
               </select>
@@ -228,21 +242,99 @@ function Fields({
                 }
               />
             )}
-            {(field.type === 'image' || field.key === 'images') && (
+            {(field.type === 'image' || field.type === 'video' || field.key === 'images') && (
               <div className="mt-2 space-y-2">
                 <label className="block text-sm">
-                  Upload image
+                  {field.type === 'video' ? 'Upload video' : 'Upload image'}
                   <input
                     className="mt-1 block max-w-full text-sm"
                     type="file"
-                    accept="image/png,image/jpeg,image/webp"
+                    accept={
+                      field.type === 'video'
+                        ? 'video/mp4,video/webm'
+                        : 'image/png,image/jpeg,image/webp'
+                    }
+                    multiple={field.key === 'images'}
                     disabled={uploading.isLoading}
                     onChange={(e) => {
-                      if (e.target.files?.[0]) void imageFile(e.target.files[0], field);
+                      if (e.target.files?.length)
+                        void imageFiles(Array.from(e.target.files), field);
                       e.target.value = '';
                     }}
                   />
                 </label>
+                {(field.type === 'image' || field.key === 'images') && (
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    {(Array.isArray(value) ? value : value ? [value] : [])
+                      .filter(Boolean)
+                      .map((src, index, images) => (
+                        <div key={`${src}-${index}`} className="min-w-0 rounded-lg border p-2">
+                          <img
+                            src={String(src)}
+                            alt={`Preview ${index + 1}`}
+                            className="h-28 w-full object-contain"
+                          />
+                          {field.key === 'images' && (
+                            <p className="my-2 text-xs">
+                              {index === 0 ? 'Main image' : `Gallery image ${index + 1}`}
+                            </p>
+                          )}
+                          <div className="flex flex-wrap gap-1">
+                            {field.key === 'images' && index > 0 && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  const next = [...images];
+                                  [next[index - 1], next[index]] = [next[index], next[index - 1]];
+                                  set(next);
+                                }}
+                              >
+                                Move up
+                              </Button>
+                            )}
+                            {field.key === 'images' && index < images.length - 1 && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  const next = [...images];
+                                  [next[index + 1], next[index]] = [next[index], next[index + 1]];
+                                  set(next);
+                                }}
+                              >
+                                Move down
+                              </Button>
+                            )}
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              onClick={() =>
+                                set(
+                                  field.key === 'images'
+                                    ? images.filter((_, i) => i !== index)
+                                    : '',
+                                )
+                              }
+                            >
+                              Remove image {index + 1}
+                            </Button>
+                          </div>
+                        </div>
+                      ))}
+                  </div>
+                )}
+                {field.type === 'video' && String(value).startsWith('/media/') && (
+                  <video
+                    src={String(value)}
+                    controls
+                    preload="metadata"
+                    className="max-h-60 w-full rounded-lg"
+                  />
+                )}
                 {field.type === 'image' && value && (
                   <a
                     href={String(value)}
@@ -258,7 +350,7 @@ function Fields({
           </div>
         );
       })}
-      {uploading.isLoading && <p role="status">Uploading image…</p>}
+      {uploading.isLoading && <p role="status">Uploading media…</p>}
       {failure && (
         <p role="alert" className="text-destructive sm:col-span-2">
           {failure}
@@ -294,71 +386,130 @@ export function RecordEditor({
   record?: Record<string, unknown>;
   onDone: (saved?: boolean) => void;
 }) {
-  const fields = managementFields[section];
+  const categories = useManagementListQuery('categories', {
+    skip: !['products', 'categories'].includes(section),
+  });
+  const brands = useManagementListQuery('brands', { skip: section !== 'products' });
+  const fields = managementFields[section].map((field) =>
+    section === 'products' && ['brand', 'category'].includes(field.key)
+      ? {
+          ...field,
+          type: 'select' as const,
+          options: [
+            ...new Set([
+              '',
+              ...((field.key === 'brand' ? brands.data : categories.data) ?? []).map((r) =>
+                String(r[field.key === 'brand' ? 'name' : 'slug']),
+              ),
+              ...(record?.[field.key] ? [String(record[field.key])] : []),
+            ]),
+          ],
+        }
+      : section === 'categories' && field.key === 'parentId'
+        ? {
+            ...field,
+            type: 'select' as const,
+            options: [
+              '',
+              ...(categories.data ?? []).filter((r) => r.id !== record?.id).map((r) => r.id),
+            ],
+            optionLabels: Object.fromEntries(
+              (categories.data ?? []).map((r) => [r.id, String(r.name)]),
+            ),
+          }
+        : field,
+  );
   const [values, setValues] = useState<Record<string, unknown>>({
     ...defaultFields(fields),
     ...record,
+    ...(section === 'sections' &&
+    record?.videoSource === undefined &&
+    Array.isArray(record?.videos) &&
+    record.videos.length
+      ? { videoSource: 'inline' }
+      : {}),
   });
   const [write, writing] = useManagementWriteMutation();
+  const [uploads, setUploads] = useState(0);
+  const uploadBusy = useCallback(
+    (busy: boolean) => setUploads((count) => Math.max(0, count + (busy ? 1 : -1))),
+    [],
+  );
   const [error, setError] = useState('');
   return (
-    <form
-      className="mb-8 space-y-6 rounded-xl border bg-background p-5"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        setError('');
-        try {
-          const body = clean(fields, values);
-          await write({
-            path: `admin/${section}${record?.id ? `/${encodeURIComponent(String(record.id))}` : ''}`,
-            method: record?.id ? 'PATCH' : 'POST',
-            body,
-          }).unwrap();
-          onDone(true);
-        } catch (e) {
-          const issues =
-            e &&
-            typeof e === 'object' &&
-            'data' in e &&
-            e.data &&
-            typeof e.data === 'object' &&
-            'validationIssues' in e.data &&
-            Array.isArray(e.data.validationIssues)
-              ? (e.data.validationIssues as { field: string; message: string }[])
-              : [];
-          setError(
-            issues.length
-              ? issues.map((i) => `${i.field}: ${i.message}`).join('; ')
-              : apiErrorMessage(e),
-          );
-        }
-      }}
-    >
-      <h2 className="text-xl font-semibold">
-        {record?.id ? 'Edit' : 'Create'} {managementTitles[section]?.toLowerCase()}
-      </h2>
-      {Boolean(record?.id) && (
-        <p className="break-all text-xs text-muted-foreground">ID: {String(record?.id)}</p>
-      )}
-      <Fields fields={fields} values={values} change={setValues} />
-      {error && (
-        <p role="alert" className="text-destructive">
-          {error}
-        </p>
-      )}
-      <div className="flex gap-3">
-        <Button disabled={writing.isLoading}>
-          {writing.isLoading ? 'Saving…' : 'Save changes'}
-        </Button>
-        <Button type="button" variant="outline" onClick={() => onDone(false)}>
-          Cancel
-        </Button>
-      </div>
-    </form>
+    <UploadContext.Provider value={uploadBusy}>
+      <form
+        className="mb-8 space-y-6 rounded-xl border bg-background p-5"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (uploads > 0) return;
+          setError('');
+          try {
+            const body = clean(fields, values);
+            await write({
+              path: `admin/${section}${record?.id ? `/${encodeURIComponent(String(record.id))}` : ''}`,
+              method: record?.id ? 'PATCH' : 'POST',
+              body,
+            }).unwrap();
+            onDone(true);
+          } catch (e) {
+            const issues =
+              e &&
+              typeof e === 'object' &&
+              'data' in e &&
+              e.data &&
+              typeof e.data === 'object' &&
+              'validationIssues' in e.data &&
+              Array.isArray(e.data.validationIssues)
+                ? (e.data.validationIssues as { field: string; message: string }[])
+                : [];
+            setError(
+              issues.length
+                ? issues.map((i) => `${i.field}: ${i.message}`).join('; ')
+                : apiErrorMessage(e),
+            );
+          }
+        }}
+      >
+        <h2 className="text-xl font-semibold">
+          {record?.id ? 'Edit' : 'Create'} {managementTitles[section]?.toLowerCase()}
+        </h2>
+        {Boolean(record?.id) && (
+          <p className="break-all text-xs text-muted-foreground">ID: {String(record?.id)}</p>
+        )}
+        <fieldset disabled={uploads > 0 || writing.isLoading}>
+          <Fields fields={fields} values={values} change={setValues} />
+        </fieldset>
+        {error && (
+          <p role="alert" className="text-destructive">
+            {error}
+          </p>
+        )}
+        <div className="flex gap-3">
+          <Button disabled={writing.isLoading || uploads > 0}>
+            {writing.isLoading ? 'Saving…' : 'Save changes'}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={uploads > 0}
+            onClick={() => onDone(false)}
+          >
+            Cancel
+          </Button>
+        </div>
+      </form>
+    </UploadContext.Provider>
   );
 }
 export function Management({ section }: { section: string }) {
-  const { data, isLoading, error, refetch } = useManagementListQuery(section, {
+  const {
+    currentData: data,
+    isLoading,
+    isFetching,
+    error,
+    refetch,
+  } = useManagementListQuery(section, {
     refetchOnMountOrArgChange: true,
   });
   const [write, writing] = useManagementWriteMutation();
@@ -369,13 +520,14 @@ export function Management({ section }: { section: string }) {
   const rows = (data ?? []).filter((r) =>
     `${r.name ?? ''} ${r.slug ?? ''} ${r.code ?? ''}`.toLowerCase().includes(search.toLowerCase()),
   );
-  if (isLoading) return <LoadingSpinner />;
+  if (isLoading || (isFetching && !data)) return <LoadingSpinner />;
   if (error) return <ErrorState error={error} retry={refetch} />;
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-3xl font-bold">{managementTitles[section]}</h1>
         <Button
+          disabled={isFetching}
           onClick={() => {
             setMessage('');
             setEditing(section === 'settings' && data?.[0] ? data[0] : 'new');
@@ -386,9 +538,8 @@ export function Management({ section }: { section: string }) {
       </div>
       {['sections', 'banners'].includes(section) && (
         <p className="text-sm text-muted-foreground">
-          The first enabled banner or section switches the homepage to managed content. Existing
-          sections are not imported automatically. Prepare new content while hidden, then enable it
-          when ready. Published sections appear in display order.
+          Existing website content is available below. Prepare new content while hidden, then enable
+          it when ready. Published records appear in display order; saving updates the website.
         </p>
       )}
       {message && (
@@ -438,6 +589,7 @@ export function Management({ section }: { section: string }) {
               <Button
                 variant="outline"
                 size="sm"
+                disabled={isFetching}
                 onClick={() => {
                   setMessage('');
                   setEditing(row);
@@ -449,7 +601,7 @@ export function Management({ section }: { section: string }) {
                 <Button
                   variant="ghost"
                   size="sm"
-                  disabled={writing.isLoading}
+                  disabled={writing.isLoading || isFetching}
                   onClick={async () => {
                     if (!window.confirm(`Delete ${String(row.name ?? row.code ?? 'this record')}?`))
                       return;

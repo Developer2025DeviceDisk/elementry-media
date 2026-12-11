@@ -6,19 +6,7 @@ import './globals.css';
 import { getStoreContent } from '@/lib/api/content.server';
 const defaultMetadata: Metadata = {
   metadataBase: new URL(env.appUrl),
-  title: {
-    default: 'Elementry Media Technology | Broadcast Solutions',
-    template: '%s | Elementry Media Technology',
-  },
-  description:
-    'Broadcast equipment, studio solutions, and system integration from Elementry Media Technology.',
-  openGraph: {
-    type: 'website',
-    siteName: 'Elementry Media Technology',
-    title: 'Elementry Media Technology | Broadcast Solutions',
-    description: 'Broadcast equipment, studio solutions, and system integration.',
-    images: ['/opengraph-image'],
-  },
+  title: 'Website',
   twitter: { card: 'summary_large_image', images: ['/opengraph-image'] },
 };
 export async function generateMetadata(): Promise<Metadata> {
@@ -47,7 +35,8 @@ export async function generateMetadata(): Promise<Metadata> {
     },
   };
 }
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const settings = (await getStoreContent())?.settings[0];
   return (
     <html lang="en" data-scroll-behavior="smooth">
       <body>
@@ -58,17 +47,19 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           Skip to content
         </a>
         <Providers>{children}</Providers>
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: jsonLd({
-              '@context': 'https://schema.org',
-              '@type': 'Organization',
-              name: 'Elementry Media Technology',
-              url: env.appUrl,
-            }),
-          }}
-        />
+        {settings && (
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{
+              __html: jsonLd({
+                '@context': 'https://schema.org',
+                '@type': 'Organization',
+                name: settings.name,
+                url: env.appUrl,
+              }),
+            }}
+          />
+        )}
       </body>
     </html>
   );

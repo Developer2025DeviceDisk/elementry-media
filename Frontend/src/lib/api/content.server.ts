@@ -4,7 +4,7 @@ import { env } from '@/config/env';
 import type { StoreContent } from '@/types/content';
 export const getStoreContent = cache(async (): Promise<StoreContent | null> => {
   if (!env.apiUrl) return null;
-  const response = await fetch(`${env.apiUrl}/content`, {
+  const response = await fetch(`${env.apiUrl}/content?version=2`, {
     cache: 'no-store',
     signal: AbortSignal.timeout(10000),
   });

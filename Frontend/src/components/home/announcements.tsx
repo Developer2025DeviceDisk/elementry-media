@@ -4,20 +4,13 @@ import { useState } from 'react';
 import { Pause, Play } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
-const messages = [
-  'Broadcast equipment & complete studio solutions',
-  'Smart classrooms · Lecture capture · Video conferencing',
-  'Expert guidance, installation & after-sales support',
-  'Talk to sales: 9811017755',
-];
-
-export function Announcements() {
+export function Announcements({ messages, label }: { messages: string[]; label: string }) {
   const [paused, setPaused] = useState(false);
   return (
     <section aria-label="Announcements" className="bg-secondary text-secondary-foreground">
       <div className="container flex min-h-14 items-center gap-3">
         <span className="hidden shrink-0 border-r border-white/20 pr-5 text-sm font-semibold sm:block">
-          EMT Updates
+          {label}
         </span>
         <div className="announcement-window min-w-0 flex-1 overflow-hidden" data-paused={paused}>
           <div className="announcement-track flex w-max">

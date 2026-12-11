@@ -6,17 +6,17 @@ export function Brand({ className = '' }: { className?: string }) {
   return (
     <Link
       href="/"
-      aria-label="Elementry Media home"
-      className={`whitespace-nowrap text-base font-bold tracking-tight sm:text-xl ${className}`}
+      aria-label={settings ? `${settings.name} home` : 'Home'}
+      className={`min-w-0 max-w-full truncate whitespace-nowrap text-base font-bold tracking-tight sm:text-xl ${className}`}
     >
       {settings?.logo ? (
-        <img src={settings.logo} alt={settings.name} className="h-10 max-w-48 object-contain" />
+        <img
+          src={settings.logo}
+          alt={settings.name}
+          className="h-10 max-w-full object-contain sm:max-w-48"
+        />
       ) : (
-        settings?.name || (
-          <>
-            Elementry<span className="text-primary">.</span>MEDIA
-          </>
-        )
+        settings?.brandText || settings?.name || ''
       )}
     </Link>
   );

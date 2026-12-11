@@ -20,6 +20,7 @@
     "db:import": "npm run build && node --env-file=.env scripts/import-legacy-data.cjs",
     "catalog:mine-a5": "npm run build && node --env-file=.env scripts/import-mine-a5.cjs",
     "catalog:import": "node --env-file=.env scripts/import-catalog-product.cjs",
+    "content:migrate": "npm run build && node --env-file=.env scripts/migrate-site-content.cjs",
     "test:mongodb": "jest --config test/jest-mongodb.json --runInBand"
   },
   "dependencies": {

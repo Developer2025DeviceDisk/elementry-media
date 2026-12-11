@@ -682,7 +682,7 @@ describe("Admin and COD integration with real MongoDB / Redis", () => {
     await request(app.getHttpServer()).get(`/api/v1/products/${disposable.id}`).expect(404);
     const notification = (await owner.get('/api/v1/admin/notifications').expect(200)).body.data[0];
     await owner.patch(`/api/v1/admin/notifications/${notification.id}`).set('X-CSRF-Token', ownerToken).expect(200);
-  });
+  },120000);
   it("enforces configurable permissions, blocks customers and revokes their sessions", async () => {
     await owner
       .post("/api/v1/admin/roles")

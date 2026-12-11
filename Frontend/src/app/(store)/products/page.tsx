@@ -8,8 +8,7 @@ import { Breadcrumbs } from '@/components/common/breadcrumbs';
 import { Button } from '@/components/ui/button';
 import { env } from '@/config/env';
 import { BrandDirectory } from '@/components/product/brand-directory';
-import { brands, findBrand } from '@/lib/constants/brands';
-import { shopCategories } from '@/lib/constants/categories';
+import { getStoreContent } from '@/lib/api/content.server';
 interface Props {
   searchParams: Promise<{
     page?: string | string[];
@@ -25,16 +24,28 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
   const q = firstValue(params.q).trim();
   const brand = firstValue(params.brand).trim().slice(0, 100);
   const category = firstValue(params.category).trim().toLowerCase().slice(0, 100);
+  const content = await getStoreContent();
+  const settings = content?.settings[0];
+  const brandData = content?.brands.find((b) => b.name.toLowerCase() === brand.toLowerCase());
   return {
     title: brand
-      ? `${findBrand(brand)?.name ?? brand} products`
+      ? brandData?.seo?.title || `${brand} products`
       : q
         ? 'Search products'
-        : category === 'show'
-          ? 'Show equipment | Shop'
-          : 'Shop',
+        : settings?.catalogTitle,
+    description: brandData?.seo?.description || settings?.catalogDescription,
+    keywords: brandData?.seo?.keywords,
+    openGraph: brandData?.seo?.image ? { images: [brandData.seo.image] } : undefined,
     ...(q || brand || category ? { robots: { index: false, follow: true } } : {}),
-    alternates: { canonical: current === 1 ? '/products' : `/products?page=${current}` },
+    alternates: {
+      canonical:
+        brandData?.seo?.canonical ||
+        (brand
+          ? `/products?${new URLSearchParams({ brand })}`
+          : current === 1
+            ? '/products'
+            : `/products?page=${current}`),
+    },
   };
 }
 export default async function ProductsPage({ searchParams }: Props) {
@@ -43,7 +54,11 @@ export default async function ProductsPage({ searchParams }: Props) {
   const page = Math.min(1000, Math.max(1, Math.floor(Number(firstValue(params.page)) || 1)));
   const q = firstValue(params.q).trim().slice(0, 100);
   const requestedBrand = firstValue(params.brand).trim().slice(0, 100);
-  const knownBrand = findBrand(requestedBrand);
+  const content = await getStoreContent();
+  const brands = content?.brands ?? [];
+  const shopCategories = content?.categories ?? [];
+  const settings = content?.settings[0];
+  const knownBrand = brands.find((b) => b.name.toLowerCase() === requestedBrand.toLowerCase());
   const brand = knownBrand?.name ?? requestedBrand;
   const category = firstValue(params.category).trim().toLowerCase().slice(0, 100);
   const pageHref = (nextPage: number) =>
@@ -57,21 +72,19 @@ export default async function ProductsPage({ searchParams }: Props) {
       <div className="mb-8 flex flex-wrap items-end justify-between gap-4 rounded-2xl border bg-surface p-6 sm:p-8">
         <div>
           <p className="mb-3 text-xs font-bold tracking-widest text-primary uppercase">
-            Professional Equipment
+            {settings?.catalogEyebrow}
           </p>
           <h1 className="text-4xl font-bold">
             {brand
               ? `${brand} products`
               : q
                 ? 'Search results'
-                : category === 'show'
-                  ? 'Show equipment'
-                  : 'Shop'}
+                : category
+                  ? (shopCategories.find((c) => c.slug === category)?.name ?? category)
+                  : settings?.catalogTitle}
           </h1>
           <p className="mt-3 text-muted-foreground">
-            {q
-              ? `Showing results for “${q}”`
-              : 'Discover equipment for broadcast, studios, education, and enterprise workflows.'}
+            {q ? `Showing results for “${q}”` : settings?.catalogDescription}
           </p>
         </div>
         {env.search && (
@@ -142,7 +155,7 @@ export default async function ProductsPage({ searchParams }: Props) {
           Choose a brand to see its listed products. Use the official website links for manufacturer
           information.
         </p>
-        <BrandDirectory selectedBrand={brand} />
+        <BrandDirectory selectedBrand={brand} brands={brands} />
       </details>
       {result.data ? (
         <>

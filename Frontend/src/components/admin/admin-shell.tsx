@@ -33,6 +33,8 @@ const links = [
     'banners',
     'sections',
     'pages',
+    'blogs',
+    'videos',
     'menus',
     'footer',
     'socials',

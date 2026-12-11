@@ -1,12 +1,12 @@
 import { test, expect } from '@playwright/test';
-import { posts } from '../../src/lib/constants/blog';
+import { posts } from '../fixtures/legacy-content';
 
 test('banner automatically cycles all slides while hovered or focused without navigation controls', async ({
   page,
 }) => {
   test.setTimeout(45000);
   await page.goto('/', { waitUntil: 'domcontentloaded' });
-  const carousel = page.getByRole('region', { name: 'Broadcast solutions' });
+  const carousel = page.getByRole('region', { name: 'Broadcast solutions', exact: true });
   await expect(carousel.getByRole('button')).toHaveCount(0);
   await expect(carousel).toHaveAttribute('data-active-slide', '1', { timeout: 17000 });
   const initial = await carousel.boundingBox();
@@ -30,7 +30,7 @@ test('banner slides share one stable frame at phone, tablet and desktop widths',
   test.setTimeout(60000);
   await page.clock.install();
   await page.goto('/');
-  const carousel = page.getByRole('region', { name: 'Broadcast solutions' });
+  const carousel = page.getByRole('region', { name: 'Broadcast solutions', exact: true });
   for (const width of [320, 375, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     const initial = await carousel.boundingBox();
@@ -117,9 +117,7 @@ test('all blog previews open complete articles and unknown posts show a noindex 
     await expect(page.getByRole('heading', { level: 1, name: post.title })).toBeVisible();
     for (const section of post.sections)
       await expect(page.getByRole('heading', { name: section.title, exact: true })).toBeVisible();
-    await expect(page.locator('article section p').first()).toHaveText(
-      post.sections[0].paragraphs[0],
-    );
+    await expect(page.getByText(post.sections[0].paragraphs[0], { exact: true })).toBeVisible();
     await page.getByRole('link', { name: 'Back to Blog', exact: true }).click();
   }
   await page.goto('/blog/not-a-real-post');
@@ -127,12 +125,12 @@ test('all blog previews open complete articles and unknown posts show a noindex 
   await expect(page.locator('meta[name="robots"]').first()).toHaveAttribute('content', /noindex/);
 });
 
-test('sample endorsements are disclosed, brand updates apply, and video embeds are responsive', async ({
+test('fictional endorsements stay unpublished, stored brand logos render, and videos are responsive', async ({
   page,
 }) => {
   await page.goto('/');
-  await expect(page.getByText(/Sample reviews with fictional names/)).toBeVisible();
-  await expect(page.getByText(/Sample client profiles for illustration/)).toBeVisible();
+  await expect(page.getByText(/Sample reviews with fictional names/)).toHaveCount(0);
+  await expect(page.getByText(/Sample client profiles for illustration/)).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Our Partners', exact: true })).toBeVisible();
   const directory = page.getByRole('list', { name: 'Brands and product lines' });
   for (const name of ['Ross Video', 'NewTek', 'Tannoy', 'ATC Labs', 'Crown Audio', 'Crown Media'])
@@ -143,7 +141,7 @@ test('sample endorsements are disclosed, brand updates apply, and video embeds a
     const brand = directory.getByRole('link', { name: `Browse ${name} products`, exact: true });
     await brand.scrollIntoViewIfNeeded();
     await expect(brand).toBeVisible();
-    await expect(brand.locator('img')).toHaveCount(0);
+    await expect(brand.locator('img')).toHaveCount(name === 'X-Talk' ? 0 : 1);
   }
   const video = page.locator('iframe[title="Mine A5 in action: outdoor sports live streaming"]');
   await expect(video).toHaveAttribute('src', 'https://www.youtube-nocookie.com/embed/vuLrTGTWGJ8');
@@ -191,8 +189,7 @@ test('home and blog fit mobile, tablet and desktop, including reduced motion', a
     .toBe('none');
   await page.mouse.move(0, 0);
   await page.waitForTimeout(6000);
-  await expect(page.getByRole('region', { name: 'Broadcast solutions' })).toHaveAttribute(
-    'data-active-slide',
-    '2',
-  );
+  await expect(
+    page.getByRole('region', { name: 'Broadcast solutions', exact: true }),
+  ).toHaveAttribute('data-active-slide', '2');
 });

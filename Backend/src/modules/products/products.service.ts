@@ -15,6 +15,7 @@ export function serializeProduct(p: ProductDocument) {
     ...(p.category ? { category: p.category } : {}),
     ...(p.availability ? { availability: p.availability } : {}),
     ...(p.images ? { images: p.images } : {}),
+    ...(p.videos ? { videos: p.videos } : {}),
     ...(p.features ? { features: p.features } : {}),
     ...(p.specifications ? { specifications: p.specifications } : {}),
     ...(p.useCases ? { useCases: p.useCases } : {}),

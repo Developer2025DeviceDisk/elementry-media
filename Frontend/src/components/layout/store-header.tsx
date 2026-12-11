@@ -13,21 +13,9 @@ import { Search } from 'lucide-react';
 import { ContactStrip } from './contact-strip';
 import { useStoreContent } from './content-provider';
 import type { MenuItem } from '@/types/content';
-const links = [
-  { label: 'Home', href: '/' },
-  { label: 'Shop', href: '/products' },
-  { label: 'Brands', href: '/#brands' },
-  { label: 'About', href: '/#about' },
-  { label: 'Solutions', href: '/#services' },
-  { label: 'Blog', href: '/blog' },
-  { label: 'FAQ', href: '/#faq' },
-  { label: 'Contact', href: '/#contact' },
-];
 export function StoreHeader() {
   const content = useStoreContent();
-  const navigation: MenuItem[] = content?.menus.length
-    ? content.menus.flatMap((m) => m.items)
-    : links.map((l) => ({ ...l, children: [] }));
+  const navigation: MenuItem[] = content?.menus.flatMap((m) => m.items) ?? [];
   const dispatch = useAppDispatch();
   const open = useAppSelector((state) => state.ui.sidebarOpen);
   const expired = useAppSelector((state) => state.auth.sessionExpired);
@@ -38,7 +26,7 @@ export function StoreHeader() {
     <>
       <header className="sticky top-0 z-30 border-b bg-background/95 shadow-xs backdrop-blur-xl">
         <div className="container flex h-20 items-center justify-between gap-3 md:gap-6">
-          <Brand />
+          <Brand className="max-w-[calc(100vw-11rem)] sm:max-w-60" />
           <nav aria-label="Main" className="hidden items-center gap-4 text-sm font-medium xl:flex">
             {navigation.map(({ label, href, children }) =>
               children.length ? (

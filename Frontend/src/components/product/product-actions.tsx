@@ -8,7 +8,9 @@ import { Minus, Plus, MessageCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { env } from '@/config/env';
 import { money, productSlug } from '@/lib/utils';
+import { useStoreContent } from '@/components/layout/content-provider';
 export function ProductActions({ product }: { product: Product }) {
+  const whatsappNumber = useStoreContent()?.settings[0]?.whatsappNumber;
   const [variantId, setVariantId] = useState('');
   const [quantity, setQuantity] = useState(1);
   const needsVariant = !!product.variants?.length;
@@ -16,7 +18,7 @@ export function ProductActions({ product }: { product: Product }) {
   const stock = selectedVariant ? Math.min(product.stock, selectedVariant.stock) : product.stock;
   const maxQuantity = product.availability === 'on-request' ? 99 : Math.max(1, Math.min(stock, 99));
   const selectedQuantity = Math.min(quantity, maxQuantity);
-  const variantMissing = needsVariant && !variantId;
+  const variantMissing = needsVariant && !selectedVariant;
   const message = [
     `Hello, I would like to order ${product.name}.`,
     `SKU: ${product.sku}`,
@@ -31,7 +33,7 @@ export function ProductActions({ product }: { product: Product }) {
       {needsVariant && (
         <ProductVariantSelector
           variants={product.variants ?? []}
-          value={variantId}
+          value={selectedVariant?.id ?? ''}
           onChange={setVariantId}
         />
       )}
@@ -85,7 +87,7 @@ export function ProductActions({ product }: { product: Product }) {
           stock={stock}
           availability={product.availability}
           quantity={selectedQuantity}
-          variantId={variantId || undefined}
+          variantId={selectedVariant?.id}
           disabled={variantMissing}
         />
         <AddToCartButton
@@ -93,19 +95,19 @@ export function ProductActions({ product }: { product: Product }) {
           stock={stock}
           availability={product.availability}
           quantity={selectedQuantity}
-          variantId={variantId || undefined}
+          variantId={selectedVariant?.id}
           disabled={variantMissing}
           intent="checkout"
         />
       </div>
-      {env.whatsappNumber && !variantMissing ? (
+      {whatsappNumber && !variantMissing ? (
         <Button
           asChild
           variant="outline"
           className="w-full border-primary/40 text-primary hover:bg-accent"
         >
           <a
-            href={`https://wa.me/${env.whatsappNumber}?text=${encodeURIComponent(message)}`}
+            href={`https://wa.me/${whatsappNumber}?text=${encodeURIComponent(message)}`}
             target="_blank"
             rel="noopener noreferrer"
           >
@@ -119,7 +121,7 @@ export function ProductActions({ product }: { product: Product }) {
           Order on WhatsApp
         </Button>
       )}
-      {(!env.commerce || product.availability === 'on-request' || !env.whatsappNumber) && (
+      {(!env.commerce || product.availability === 'on-request' || !whatsappNumber) && (
         <p className="text-sm leading-relaxed text-muted-foreground">
           {!env.commerce
             ? 'Online checkout is not available yet. '
