@@ -40,7 +40,7 @@ describe('HTTP security wiring (service doubles)', () => {
   beforeAll(async () => {
     Object.assign(process.env, {
       NODE_ENV: 'test', MONGODB_URI: 'mongodb://127.0.0.1:27017', MONGODB_DATABASE: 'unused_test',
-      REDIS_URL: 'redis://localhost:6379', REDIS_PREFIX: 'test:', APP_ORIGINS: 'http://localhost:3000',
+      REDIS_URL: 'redis://localhost:6379', REDIS_PREFIX: 'test:', APP_ORIGINS: 'http://localhost:3000,https://elementry-media-indol.vercel.app',
       SESSION_SECRET: 'test-only-secret-with-at-least-32-characters', LOG_LEVEL: 'silent', COOKIE_SAME_SITE: 'lax', TRUST_PROXY: '',
     });
     const { AppModule } = await import('./app.module');
@@ -53,6 +53,22 @@ describe('HTTP security wiring (service doubles)', () => {
     await app.init();
   });
   afterAll(async () => { if (app) await app.close(); });
+
+  it.each(['', '/admin'])('allows the exact deployed frontend origin for auth%s CSRF and login preflight', async panel => {
+    const origin = 'https://elementry-media-indol.vercel.app';
+    const csrf = await request(app.getHttpServer()).get(`/api/v1/auth${panel}/csrf`).set('Origin', origin).expect(200);
+    expect(csrf.headers['access-control-allow-origin']).toBe(origin);
+    expect(csrf.headers['access-control-allow-credentials']).toBe('true');
+    const preflight = await request(app.getHttpServer()).options(`/api/v1/auth${panel}/login`).set('Origin', origin)
+      .set('Access-Control-Request-Method', 'POST').set('Access-Control-Request-Headers', 'content-type,x-csrf-token').expect(204);
+    expect(preflight.headers['access-control-allow-origin']).toBe(origin);
+    expect(preflight.headers['access-control-allow-credentials']).toBe('true');
+    expect(preflight.headers['access-control-allow-headers'].toLowerCase()).toContain('x-csrf-token');
+  });
+  it('does not grant CORS access to arbitrary Vercel deployments', async () => {
+    const result = await request(app.getHttpServer()).get('/api/v1/auth/admin/csrf').set('Origin', 'https://untrusted.vercel.app').expect(200);
+    expect(result.headers['access-control-allow-origin']).toBeUndefined();
+  });
 
   it('requires CSRF, rejects unknown fields, rotates cookies and revokes sessions', async () => {
     const agent = request.agent(app.getHttpServer());

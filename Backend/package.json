@@ -13,6 +13,7 @@
     "test": "jest --runInBand",
     "test:integration": "jest --config test/jest-integration.json --runInBand",
     "test:admin": "node --env-file=.env scripts/test-admin.cjs",
+    "check:production-cors": "node scripts/check-production-cors.cjs",
     "admin:bootstrap": "npm run build && node --env-file=.env scripts/bootstrap-admin.cjs",
     "db:setup": "npm run build && node --env-file=.env scripts/setup-mongodb.cjs",
     "db:check": "npm run build && node --env-file=.env scripts/check-connections.cjs",
