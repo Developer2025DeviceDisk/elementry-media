@@ -13,7 +13,10 @@ export interface Field {
     | 'array'
     | 'lines'
     | 'object'
+    | 'products'
+    | 'choices'
     | 'password';
+  // Array selectors are also used for merchandising flags and related products.
   fields?: Field[];
   options?: string[];
   optionLabels?: Record<string, string>;
@@ -85,6 +88,7 @@ export const managementFields: Record<string, Field[]> = {
     text('slug', 'URL slug'),
     text('brand', 'Brand name'),
     text('category', 'Category slug'),
+    text('subcategory', 'Subcategory'),
     text('shortDescription', 'Short description', 'textarea'),
     text('description', 'Detailed description', 'richtext'),
     text('price', 'Selling price'),
@@ -93,9 +97,30 @@ export const managementFields: Record<string, Field[]> = {
     text('stock', 'Stock quantity', 'number', 0),
     text('lowStockThreshold', 'Low stock alert threshold', 'number', 5),
     active,
+    {
+      key: 'status',
+      label: 'Product status',
+      type: 'select',
+      options: ['active', 'draft', 'inactive'],
+      optionLabels: {
+        active: 'Active — published',
+        draft: 'Draft — unpublished',
+        inactive: 'Inactive — unpublished',
+      },
+    },
     text('images', 'Images (first image is the main image)', 'lines', []),
     { key: 'videos', label: 'Product videos', type: 'array', fields: videoFields },
-    { key: 'availability', label: 'Availability', type: 'select', options: ['', 'on-request'] },
+    {
+      key: 'availability',
+      label: 'Availability',
+      type: 'select',
+      options: ['', 'on-request', 'out-of-stock'],
+      optionLabels: {
+        '': 'Automatic — based on stock',
+        'on-request': 'Confirm availability — enquiries only',
+        'out-of-stock': 'Unavailable — block purchases',
+      },
+    },
     text('features', 'Features (one per line)', 'lines', []),
     {
       key: 'useCases',
@@ -121,12 +146,20 @@ export const managementFields: Record<string, Field[]> = {
     text('material', 'Material'),
     variants,
     text('tags', 'Tags (one per line)', 'lines', []),
-    text(
-      'flags',
-      'Sections: featured, trending, new-arrival, best-seller (one per line)',
-      'lines',
-      [],
-    ),
+    { key: 'relatedProductIds', label: 'Related products', type: 'products', initial: [] },
+    {
+      key: 'flags',
+      label: 'Homepage labels',
+      type: 'choices',
+      options: ['featured', 'trending', 'best-seller', 'new-arrival'],
+      optionLabels: {
+        featured: 'Featured',
+        trending: 'Trending',
+        'best-seller': 'Best Seller',
+        'new-arrival': 'New Arrival',
+      },
+      initial: [],
+    },
     text('manufacturerUrl', 'Manufacturer HTTPS URL'),
     seo,
   ],
@@ -399,7 +432,7 @@ export function defaultFields(fields: Field[]): Record<string, unknown> {
     fields.map((f) => [
       f.key,
       f.initial ??
-        (f.type === 'array' || f.type === 'lines'
+        (f.type === 'array' || f.type === 'lines' || f.type === 'products' || f.type === 'choices'
           ? []
           : f.type === 'object'
             ? defaultFields(f.fields ?? [])

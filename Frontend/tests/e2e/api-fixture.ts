@@ -184,6 +184,15 @@ export async function mockApi(
       });
     if (path === 'admin/dashboard')
       return reply({ revenue: '2499.00', currency: 'INR', orders: 1, customers: 1, lowStock: 0 });
+    if (path === 'admin/products/options') return reply({ categories: [], brands: [] });
+    if (path === 'admin/products/lookup')
+      return reply(
+        state.products.filter((p) => (url.searchParams.get('ids') ?? '').split(',').includes(p.id)),
+      );
+    if (path.startsWith('admin/products/') && method === 'GET') {
+      const target = state.products.find((p) => p.id === path.split('/').at(-1));
+      return reply(target ?? {}, target ? 200 : 404);
+    }
     if (path === 'admin/products' && method === 'POST') {
       state.products.push({
         ...product,
@@ -192,7 +201,12 @@ export async function mockApi(
       } as Product);
       return reply(state.products.at(-1));
     }
-    if (path === 'admin/products') return reply({ data: state.products, page: 1, limit: 20 });
+    if (path === 'admin/products')
+      return reply({ data: state.products, page: 1, limit: 20, total: state.products.length });
+    if (path.startsWith('admin/products/') && method === 'DELETE') {
+      state.products = state.products.filter((p) => p.id !== path.split('/').at(-1));
+      return reply({ deleted: true });
+    }
     if (path.startsWith('admin/products/') && method === 'PATCH') {
       const id = path.split('/').at(-1);
       const target = state.products.find((item) => item.id === id);

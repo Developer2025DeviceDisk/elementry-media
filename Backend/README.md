@@ -78,16 +78,20 @@ Base: `http://localhost:4000/api/v1`.
 | Method | Route | Access |
 | --- | --- | --- |
 | GET | `/health/live`, `/health/ready` | Public |
-| GET | `/auth/csrf` | Public, creates CSRF session |
-| POST | `/auth/register`, `/auth/login` | Public plus CSRF |
-| GET | `/auth/me` | Authenticated |
-| POST | `/auth/logout` | CSRF, destroys current session |
-| GET | `/products?page=1&limit=20&q=` | Public active catalog, maximum limit 100 |
-| GET | `/products/:uuid` | Public active product |
+| GET | `/auth/csrf` | Compatibility endpoint; token bootstrapping is not required |
+| POST | `/auth/register`, `/auth/login` | Public customer registration/sign-in |
+| POST | `/auth/admin/login` | Public staff sign-in; customer credentials are rejected |
+| GET | `/auth/me`, `/auth/admin/me` | Authenticated in the corresponding panel |
+| POST | `/auth/logout`, `/auth/admin/logout` | Destroys only the corresponding panel session |
+| GET | `/products?page=1&limit=20&q=` | Public published catalog, maximum limit 100 |
+| GET | `/products/:uuid`, `/products/slug/:slug` | Public published product |
+| GET | `/products/featured`, `/products/:uuid/related` | Published merchandising/related products |
+| GET/POST/PATCH/DELETE | `/admin/products`, `/admin/products/:uuid` | Authorized product management; private draft reads |
+| POST | `/admin/products/bulk` | Authorized atomic publish/draft/deactivate/delete, up to 100 IDs |
 
-Login/registration regenerate the session and CSRF token; send the returned token as `X-CSRF-Token` for subsequent writes. Cookies are HttpOnly and secure in production. Scrypt password hashes, idle/absolute expiry, exact CORS origins, DTO validation and request limits remain enforced. Current roles and disabled status are loaded from MongoDB on each authenticated request. Duplicate email/SKU errors return generic 409 responses without database details. Logs and connection checks never print credentials.
+Customer/admin login uses separate HttpOnly cookies and Redis session namespaces. Sessions regenerate at login; cookies are Secure in production. CSRF enforcement and frontend token bootstrap were removed at the user's request. Credentialed CORS reflects every requesting origin. Browser requests use the frontend's same-origin `/api/v1` proxy; see [the production cookie/proxy guide](../docs/production-cors.md). Scrypt password hashes, idle/absolute expiry, role checks, DTO validation and request limits remain enforced. Current roles and disabled status are loaded from MongoDB on each authenticated request. Duplicate email/SKU errors return 409 without database diagnostics. Logs and connection checks never print credentials.
 
-Search is a case-insensitive literal substring of name, SKU or description, with separate cache entries and stable timestamp/UUID ordering. MongoDB is authoritative; Redis cache failures fall back to MongoDB. Sessions and rate limits fail closed on Redis failure. Cache entries expire after configured TTL plus up to 10% jitter. Redis uses atomic Lua counters, shared sessions and environment namespaces; no application-wide flush operations are used.
+Search is a case-insensitive literal substring of name, SKU or description, with stable timestamp/UUID ordering. MongoDB is authoritative; public catalog/detail reads bypass stale caching after admin changes. Other Redis cache reads fall back to MongoDB on cache failure. Sessions and rate limits fail closed on Redis failure. Redis uses atomic Lua counters, panel-scoped sessions and environment namespaces; no application-wide flush operations are used. See [the product management report](../docs/product-management-test-report.md) for fields, availability, version checks, deployment and tested flows.
 
 ## Verification
 

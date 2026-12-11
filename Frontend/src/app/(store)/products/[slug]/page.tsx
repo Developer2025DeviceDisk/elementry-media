@@ -2,7 +2,8 @@ import type { Metadata } from 'next';
 import { connection } from 'next/server';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { env } from '@/config/env';
-import { getProduct } from '@/lib/api/catalog.server';
+import { getProduct, getRelatedProducts } from '@/lib/api/catalog.server';
+import { ProductGrid } from '@/components/product/product-grid';
 import { productSlug, jsonLd } from '@/lib/utils';
 import { Breadcrumbs } from '@/components/common/breadcrumbs';
 import { ErrorState } from '@/components/common/states';
@@ -61,6 +62,10 @@ export default async function ProductPage({ params }: Props) {
   const settings = content?.settings[0];
   const brand = content?.brands.find((b) => b.name.toLowerCase() === product.brand?.toLowerCase());
   const category = content?.categories.find((c) => c.slug === product.category);
+  const subcategory = content?.categories.find((c) => c.slug === product.subcategory);
+  const related = product.relatedProductIds?.length
+    ? await getRelatedProducts(product.id)
+    : undefined;
   const videos = [
     ...new Map(
       [
@@ -81,7 +86,9 @@ export default async function ProductPage({ params }: Props) {
             ? [
                 {
                   label: category?.name ?? product.category,
-                  href: `/categories/${encodeURIComponent(product.category)}`,
+                  ...(category
+                    ? { href: `/categories/${encodeURIComponent(product.category)}` }
+                    : {}),
                 },
               ]
             : []),
@@ -99,6 +106,20 @@ export default async function ProductPage({ params }: Props) {
         description={settings?.videoDescription ?? ''}
       />
       <ReviewList productId={product.id} />
+      {subcategory && (
+        <p className="mt-6 text-sm">
+          Subcategory:{' '}
+          <a className="text-primary underline" href={`/categories/${subcategory.slug}`}>
+            {subcategory.name}
+          </a>
+        </p>
+      )}
+      {!!related?.data.length && (
+        <section aria-label="Related products" className="mt-14 border-t pt-8">
+          <h2 className="mb-6 text-2xl font-bold">Related products</h2>
+          <ProductGrid products={related.data} />
+        </section>
+      )}
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
@@ -119,7 +140,7 @@ export default async function ProductPage({ params }: Props) {
               ...(product.availability !== 'on-request'
                 ? {
                     availability:
-                      product.stock > 0
+                      product.availability !== 'out-of-stock' && product.stock > 0
                         ? 'https://schema.org/InStock'
                         : 'https://schema.org/OutOfStock',
                   }

@@ -1,6 +1,6 @@
 # Admin and website content management
 
-Updated 11 December 2026. This replaces the earlier CMS completion audit. See [the current test report](admin-cms-test-report.md) for results and deployment limits.
+Updated 11 December 2026. See [the product management report](product-management-test-report.md) for the latest product functionality and verification, and [the CMS test report](admin-cms-test-report.md) for the earlier full-content audit.
 
 ## Editing the website
 
@@ -22,7 +22,7 @@ The existing teal/navy design, hero carousel, product gallery and video carousel
 
 ## Existing data and persistence
 
-The configured application database now contains the existing three products plus 43 brands, one category, three banners, 13 homepage sections, three videos, three articles, two pages, a main menu, three footer columns and website settings. No fake inventory, orders, social accounts or promotions were inserted.
+The configured application database now contains the existing three products plus 43 brands, one category, three banners, 16 homepage sections, three videos, three articles, two pages, a main menu, three footer columns and website settings. No fake inventory, orders, social accounts or promotions were inserted.
 
 The previously fictional client/testimonial examples are editable **hidden drafts**, with disclosures retained. They are excluded from public content until explicitly enabled.
 
@@ -30,7 +30,11 @@ The previously fictional client/testimonial examples are editable **hidden draft
 
 The storefront reads the database through the public API. Deleted/hidden records disappear from public reads; hidden product/article/page routes show not-found. Newly created blog/pages are dynamic routes and need no deployment. Open customer pages check for changed content every 10 seconds and on focus; updates refresh server data while retaining client state. Product reads bypass stale catalog caching.
 
-Products with order history cannot be deleted; hide them instead. Referenced brands/categories require reassignment before deletion or changing identifiers. These checks protect existing relationships.
+Products support Active, Draft and Inactive status, private previews, explicit subcategories and related products. The product table supports search, category/brand/status/stock filters, sorting, pagination and bulk publish/draft/deactivate/delete. Manual unavailable/on-request settings block cart and checkout APIs even when physical stock is positive. Variation stock determines total stock. Fresh-record editing and version checks prevent an older editor from restoring stale stock or content.
+
+Products with order history cannot be deleted; deactivate them instead. Permanent deletion requires confirmation and cleans related/curated product references. Referenced brands/categories require reassignment before deletion or changing identifiers. These checks protect existing relationships.
+
+The additive product migration preserves all three existing product records and provides the missing Trending, Best Seller and New Arrival homepage collections, bringing the managed-section count to 16. All four merchandising labels populate their respective published homepage collections automatically. Empty groups keep navigation anchors and show no dummy inventory. Existing section visibility/deletion choices remain respected.
 
 ## Media and video behavior
 

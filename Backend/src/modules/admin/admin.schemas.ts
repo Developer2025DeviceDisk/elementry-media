@@ -164,10 +164,13 @@ export const productSchema = z
     currency: z.string().regex(/^[A-Z]{3}$/),
     stock: z.number().int().min(0).max(2147483647),
     active: z.boolean(),
+    status: z.enum(["active", "draft", "inactive"]).optional(),
     brand: text(100).optional(),
-    category: slug.optional(),
+    category: slug.max(100).optional(),
+    subcategory: slug.max(100).optional(),
+    relatedProductIds: z.array(z.string().uuid()).max(30).refine(ids=>new Set(ids).size===ids.length,"Select each related product once").optional(),
     slug: slug.optional(),
-    availability: z.literal("on-request").optional(),
+    availability: z.enum(["on-request", "out-of-stock"]).optional(),
     images: z.array(image).max(20).optional(),
     videos: z.array(videoSchema).max(30).optional(),
     features: z.array(name).max(40).optional(),
@@ -243,7 +246,7 @@ export const resourceSchemas = {
   categories: z
     .object({
       name,
-      slug,
+      slug:slug.max(100),
       description: text(5000).default(""),
       parentId: z.union([z.string().uuid(), z.literal("")]).default(""),
       image: optionalImage,
@@ -254,7 +257,7 @@ export const resourceSchemas = {
     .strict(),
   brands: z
     .object({
-      name,
+      name:text(100).min(1),
       slug,
       description: text(5000).default(""),
       logo: optionalImage,
@@ -500,6 +503,8 @@ export const listQuerySchema = z
     limit: z.coerce.number().int().min(1).max(100).default(20),
     q: text(100).optional(),
     status: text(40).optional(),
+    category: slug.optional(),
+    brand: text(100).optional(),
     paymentStatus: z.enum(["PENDING", "PAID"]).optional(),
     from: z.string().date().optional(),
     to: z.string().date().optional(),

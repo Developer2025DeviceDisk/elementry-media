@@ -29,8 +29,10 @@ const logs = [];
 const checks = [];
 const panelsOnly = process.argv.includes("--panels-only");
 const cmsOnly = process.argv.includes("--cms-only");
+const productsOnly = process.argv.includes("--products-only");
 const production = process.argv.includes("--production");
 const errors = [];
+const expectedHttpErrors = new Set();
 const thirdPartyDiagnostics = [];
 function passed(message) {
   checks.push(message);
@@ -47,6 +49,13 @@ function monitor(page) {
   });
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (message) => {
+    const status = message
+      .text()
+      .match(
+        /Failed to load resource: the server responded with a status of (\d+)/,
+      )?.[1];
+    if (status && expectedHttpErrors.has(`${status}:${message.location().url}`))
+      return;
     if (/Permissions policy violation: compute-pressure/.test(message.text())) {
       thirdPartyDiagnostics.push({
         message: message.text(),
@@ -71,7 +80,10 @@ function monitor(page) {
   });
 }
 async function inspectLayout(page, path) {
-  await expect(page.locator("main")).toBeVisible();
+  await expect(
+    page.locator("main"),
+    `Main content at ${path}; current URL ${page.url()}`,
+  ).toBeVisible({ timeout: 20000 });
   await expect(page.getByText("Loading…", { exact: true })).toHaveCount(0, {
     timeout: 20000,
   });
@@ -227,6 +239,41 @@ async function main() {
     .getByRole("navigation", { name: "Admin", exact: true })
     .getByRole("link", { name: "Products", exact: true })
     .click();
+  if (productsOnly) {
+    await mkdir(artifactRoot, { recursive: true });
+    await require("./exercise-products-browser.cjs")({
+      page,
+      context,
+      db,
+      web,
+      frontendRoot,
+      artifactRoot,
+      monitor,
+      passed,
+      password,
+      inspectLayout,
+      expectHttpError: (url, status) =>
+        expectedHttpErrors.add(`${status}:${url}`),
+    });
+    if (errors.length) throw new Error(`Browser errors: ${errors.join("; ")}`);
+    await writeFile(
+      resolve(artifactRoot, "products-results.json"),
+      JSON.stringify(
+        {
+          mode: production ? "products-production" : "products",
+          checks,
+          errors,
+          thirdPartyDiagnostics,
+        },
+        null,
+        2,
+      ),
+    );
+    passed(
+      "No browser exceptions, failed image loads or local server 5xx responses in product flows",
+    );
+    return;
+  }
   await page.getByRole("button", { name: "Create product" }).click();
   await page
     .getByLabel("Product name", { exact: true })
@@ -807,18 +854,16 @@ async function main() {
     "ORDER_MANAGER",
     "CONTENT_MANAGER",
   ]) {
-    await db
-      .collection("users")
-      .insertOne({
-        _id: randomUUID(),
-        email: `${role.toLowerCase()}@browser-test.invalid`,
-        name: role,
-        role,
-        passwordHash,
-        disabledAt: null,
-        createdAt: now,
-        updatedAt: now,
-      });
+    await db.collection("users").insertOne({
+      _id: randomUUID(),
+      email: `${role.toLowerCase()}@browser-test.invalid`,
+      name: role,
+      role,
+      passwordHash,
+      disabledAt: null,
+      createdAt: now,
+      updatedAt: now,
+    });
     const roleContext = await browser.newContext({
       viewport: { width: 390, height: 844 },
     });
@@ -885,8 +930,25 @@ async function main() {
   );
 }
 main()
-  .catch((e) => {
+  .catch(async (e) => {
     console.error(e.message);
+    if (browser) {
+      await mkdir(artifactRoot, { recursive: true });
+      for (const [index, failedPage] of browser
+        .contexts()
+        .flatMap((c) => c.pages())
+        .entries()) {
+        console.error(`Browser page at failure: ${failedPage.url()}`);
+        await failedPage
+          .screenshot({
+            path: resolve(artifactRoot, `failure-${index}.png`),
+            fullPage: true,
+          })
+          .catch(() => undefined);
+      }
+    }
+    if (errors.length)
+      console.error(`Captured browser errors: ${errors.join("; ")}`);
     if (logs.length)
       console.error(
         logs

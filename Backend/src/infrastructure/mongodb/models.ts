@@ -23,7 +23,10 @@ export interface ProductDocument {
   price: Decimal128;
   regularPrice?: Decimal128;
   category?: string;
-  availability?: 'on-request';
+  subcategory?: string;
+  status?: 'active' | 'draft' | 'inactive';
+  relatedProductIds?: string[];
+  availability?: 'on-request' | 'out-of-stock';
   images?: string[];
   videos?: { title: string; url: string; thumbnail: string; source: string }[];
   features?: string[];

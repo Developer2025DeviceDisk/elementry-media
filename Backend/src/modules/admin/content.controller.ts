@@ -8,6 +8,7 @@ import {
 import { Public } from "../../common/security/access";
 import { AdminService, recordView } from "./admin.service";
 import { serializeProduct } from "../products/products.service";
+import {publishedProducts} from '../products/product-visibility';
 
 @Public()
 @Controller("content")
@@ -45,7 +46,7 @@ export class ContentController {
             const flag = r.data.productFlag as string;
             const products = await this.admin.mongo.products
               .find({
-                active: true,
+                ...publishedProducts,
                 ...(ids.length
                   ? { _id: { $in: ids } }
                   : flag

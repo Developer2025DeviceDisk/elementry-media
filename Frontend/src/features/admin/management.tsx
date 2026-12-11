@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { RichContent } from '@/components/common/rich-content';
 import { ErrorState, LoadingSpinner } from '@/components/common/states';
-import { apiErrorMessage } from '@/lib/api/errors';
+import { apiErrorMessage, productErrorMessage } from '@/lib/api/errors';
 import {
   useManagementListQuery,
   useManagementWriteMutation,
@@ -12,6 +12,8 @@ import {
   type ManagementRecord,
 } from '@/store/api/managementApi';
 import { defaultFields, managementFields, managementTitles, type Field } from './management-fields';
+import { useGetProductOptionsQuery } from '@/store/api/adminApi';
+import { ProductPicker } from './product-picker';
 const UploadContext = createContext<(busy: boolean) => void>(() => {});
 const rankRows = (rows: Record<string, unknown>[]) =>
   rows.map((row, index) => (Object.hasOwn(row, 'sortOrder') ? { ...row, sortOrder: index } : row));
@@ -69,7 +71,56 @@ function Fields({
         const id = `${prefix}-${field.key}`;
         const value =
           values[field.key] ?? field.initial ?? (field.type === 'checkbox' ? false : '');
-        const set = (next: unknown) => change({ ...values, [field.key]: next });
+        const set = (next: unknown) =>
+          change({
+            ...values,
+            [field.key]: next,
+            ...(field.key === 'category' && Object.hasOwn(values, 'subcategory')
+              ? { subcategory: '' }
+              : {}),
+            ...(field.key === 'status' && Object.hasOwn(values, 'active')
+              ? { active: next === 'active' }
+              : {}),
+            ...(field.key === 'active' &&
+            ['active', 'draft', 'inactive'].includes(String(values.status))
+              ? { status: next ? 'active' : 'inactive' }
+              : {}),
+          });
+        if (field.type === 'products')
+          return (
+            <fieldset key={id} className="min-w-0 rounded-xl border p-4 sm:col-span-2">
+              <legend className="px-2 font-medium">{field.label}</legend>
+              <ProductPicker
+                value={Array.isArray(value) ? (value as string[]) : []}
+                change={set}
+                excludeId={String(values.id ?? '')}
+              />
+            </fieldset>
+          );
+        if (field.type === 'choices')
+          return (
+            <fieldset key={id} className="rounded-xl border p-4 sm:col-span-2">
+              <legend className="px-2 font-medium">{field.label}</legend>
+              <div className="flex flex-wrap gap-5">
+                {field.options?.map((option) => (
+                  <label key={option} className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={Array.isArray(value) && value.includes(option)}
+                      onChange={(e) =>
+                        set(
+                          e.target.checked
+                            ? [...(Array.isArray(value) ? value : []), option]
+                            : (Array.isArray(value) ? value : []).filter((v) => v !== option),
+                        )
+                      }
+                    />
+                    {field.optionLabels?.[option] ?? option}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          );
         if (field.type === 'object')
           return (
             <fieldset key={id} className="min-w-0 rounded-xl border p-4 sm:col-span-2">
@@ -162,6 +213,15 @@ function Fields({
             <label htmlFor={id} className="mb-2 block text-sm font-medium">
               {field.label}
             </label>
+            {field.key === 'stock' &&
+              prefix === 'record' &&
+              Array.isArray(values.variants) &&
+              values.variants.length > 0 && (
+                <p className="mb-2 text-xs text-muted-foreground">
+                  With variations, total stock is calculated from their individual stock quantities
+                  when saved.
+                </p>
+              )}
             {field.type === 'checkbox' ? (
               <input
                 id={id}
@@ -363,17 +423,19 @@ function clean(fields: Field[], values: Record<string, unknown>): Record<string,
   return Object.fromEntries(
     fields.map((f) => [
       f.key,
-      f.type === 'lines'
-        ? ((values[f.key] as string[]) ?? []).map((v) => v.trim()).filter(Boolean)
-        : f.type === 'object'
-          ? clean(f.fields ?? [], (values[f.key] as Record<string, unknown>) ?? {})
-          : f.type === 'array'
-            ? ((values[f.key] as Record<string, unknown>[]) ?? []).map((v) =>
-                clean(f.fields ?? [], v),
-              )
-            : (values[f.key] ??
-              f.initial ??
-              (f.type === 'checkbox' ? false : f.type === 'number' ? 0 : (f.options?.[0] ?? ''))),
+      f.type === 'choices' || f.type === 'products'
+        ? (values[f.key] ?? [])
+        : f.type === 'lines'
+          ? ((values[f.key] as string[]) ?? []).map((v) => v.trim()).filter(Boolean)
+          : f.type === 'object'
+            ? clean(f.fields ?? [], (values[f.key] as Record<string, unknown>) ?? {})
+            : f.type === 'array'
+              ? ((values[f.key] as Record<string, unknown>[]) ?? []).map((v) =>
+                  clean(f.fields ?? [], v),
+                )
+              : (values[f.key] ??
+                f.initial ??
+                (f.type === 'checkbox' ? false : f.type === 'number' ? 0 : (f.options?.[0] ?? ''))),
     ]),
   );
 }
@@ -386,24 +448,61 @@ export function RecordEditor({
   record?: Record<string, unknown>;
   onDone: (saved?: boolean) => void;
 }) {
-  const categories = useManagementListQuery('categories', {
-    skip: !['products', 'categories'].includes(section),
+  const categories = useManagementListQuery('categories', { skip: section !== 'categories' });
+  const productOptions = useGetProductOptionsQuery(undefined, { skip: section !== 'products' });
+  const [values, setValues] = useState<Record<string, unknown>>({
+    ...defaultFields(managementFields[section]),
+    ...record,
+    ...(section === 'products'
+      ? { status: record?.status ?? (record?.active === false ? 'inactive' : 'active') }
+      : {}),
+    ...(section === 'sections' &&
+    record?.videoSource === undefined &&
+    Array.isArray(record?.videos) &&
+    record.videos.length
+      ? { videoSource: 'inline' }
+      : {}),
   });
-  const brands = useManagementListQuery('brands', { skip: section !== 'products' });
+  const productCategories = productOptions.data?.categories ?? [];
+  const root = productCategories.find((c) => c.slug === values.category);
+  const descendants = productCategories.filter((c) => {
+    let node = c;
+    const seen = new Set<string>();
+    while (node.parentId && !seen.has(node.id)) {
+      seen.add(node.id);
+      if (node.parentId === root?.id) return true;
+      const parent = productCategories.find((p) => p.id === node.parentId);
+      if (!parent) return false;
+      node = parent;
+    }
+    return false;
+  });
   const fields = managementFields[section].map((field) =>
-    section === 'products' && ['brand', 'category'].includes(field.key)
+    section === 'products' && ['brand', 'category', 'subcategory'].includes(field.key)
       ? {
           ...field,
           type: 'select' as const,
           options: [
             ...new Set([
               '',
-              ...((field.key === 'brand' ? brands.data : categories.data) ?? []).map((r) =>
-                String(r[field.key === 'brand' ? 'name' : 'slug']),
-              ),
-              ...(record?.[field.key] ? [String(record[field.key])] : []),
+              ...(field.key === 'brand'
+                ? (productOptions.data?.brands ?? []).map((b) => b.name)
+                : (field.key === 'subcategory'
+                    ? descendants
+                    : productCategories.filter((c) => !c.parentId)
+                  ).map((c) => c.slug)),
+              ...(values[field.key] ? [String(values[field.key])] : []),
             ]),
           ],
+          optionLabels:
+            field.key === 'brand'
+              ? undefined
+              : Object.fromEntries(
+                  productCategories.map((c) => [
+                    c.slug,
+                    c.name + (c.active === false ? ' (hidden)' : ''),
+                  ]),
+                ),
         }
       : section === 'categories' && field.key === 'parentId'
         ? {
@@ -419,16 +518,6 @@ export function RecordEditor({
           }
         : field,
   );
-  const [values, setValues] = useState<Record<string, unknown>>({
-    ...defaultFields(fields),
-    ...record,
-    ...(section === 'sections' &&
-    record?.videoSource === undefined &&
-    Array.isArray(record?.videos) &&
-    record.videos.length
-      ? { videoSource: 'inline' }
-      : {}),
-  });
   const [write, writing] = useManagementWriteMutation();
   const [uploads, setUploads] = useState(0);
   const uploadBusy = useCallback(
@@ -450,6 +539,9 @@ export function RecordEditor({
               path: `admin/${section}${record?.id ? `/${encodeURIComponent(String(record.id))}` : ''}`,
               method: record?.id ? 'PATCH' : 'POST',
               body,
+              ...(section === 'products' && record?.updatedAt
+                ? { expectedVersion: String(record.updatedAt) }
+                : {}),
             }).unwrap();
             onDone(true);
           } catch (e) {
@@ -466,7 +558,9 @@ export function RecordEditor({
             setError(
               issues.length
                 ? issues.map((i) => `${i.field}: ${i.message}`).join('; ')
-                : apiErrorMessage(e),
+                : section === 'products'
+                  ? productErrorMessage(e)
+                  : apiErrorMessage(e),
             );
           }
         }}
@@ -474,6 +568,9 @@ export function RecordEditor({
         <h2 className="text-xl font-semibold">
           {record?.id ? 'Edit' : 'Create'} {managementTitles[section]?.toLowerCase()}
         </h2>
+        {section === 'products' && productOptions.error && (
+          <ErrorState error={productOptions.error} retry={productOptions.refetch} />
+        )}
         {Boolean(record?.id) && (
           <p className="break-all text-xs text-muted-foreground">ID: {String(record?.id)}</p>
         )}

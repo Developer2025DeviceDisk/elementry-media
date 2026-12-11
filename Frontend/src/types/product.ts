@@ -7,7 +7,10 @@ export interface Product {
   price: string;
   regularPrice?: string;
   category?: string;
-  availability?: 'on-request';
+  subcategory?: string;
+  status?: 'active' | 'draft' | 'inactive';
+  relatedProductIds?: string[];
+  availability?: 'on-request' | 'out-of-stock';
   features?: string[];
   specifications?: { label: string; value: string }[];
   useCases?: { title: string; description: string }[];
@@ -81,12 +84,9 @@ export interface Review {
   rating: number;
   comment: string;
 }
-export interface ProductInput {
-  name: string;
-  sku: string;
+export type ProductInput = Omit<
+  Product,
+  'id' | 'createdAt' | 'updatedAt' | 'rating' | 'categoryId' | 'description'
+> & {
   description: string;
-  price: string;
-  currency: string;
-  stock: number;
-  active: boolean;
-}
+};

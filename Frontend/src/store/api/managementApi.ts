@@ -12,13 +12,24 @@ export const managementApi = baseApi.injectEndpoints({
     }),
     managementWrite: build.mutation<
       ManagementRecord,
-      { path: string; method?: 'POST' | 'PATCH' | 'DELETE'; body?: unknown }
+      {
+        path: string;
+        method?: 'POST' | 'PATCH' | 'DELETE';
+        body?: unknown;
+        expectedVersion?: string;
+      }
     >({
-      query: ({ path, method = 'POST', body }) => ({ url: path, method, body }),
+      query: ({ path, method = 'POST', body, expectedVersion }) => ({
+        url: path,
+        method,
+        body,
+        ...(expectedVersion ? { headers: { 'If-Match': expectedVersion } } : {}),
+      }),
       invalidatesTags: [
         'Management',
         'Dashboard',
         'ProductList',
+        'Product',
         'Inventory',
         'Category',
         'Coupon',

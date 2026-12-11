@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
   Param,
   ParseUUIDPipe,
@@ -83,12 +84,36 @@ export class AdminController {
   ) {
     return this.admin.saveProduct(user, input);
   }
+  @Get("products/options") productOptions(
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.admin.productOptions(user);
+  }
+  @Get("products/lookup") productLookup(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: Record<string, string>,
+  ) {
+    return this.admin.productLookup(user, query);
+  }
+  @Post("products/bulk") bulkProducts(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() input: unknown,
+  ) {
+    return this.admin.bulkProducts(user, input);
+  }
+  @Get("products/:id") product(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("id", new ParseUUIDPipe()) id: string,
+  ) {
+    return this.admin.product(user, id);
+  }
   @Patch("products/:id") updateProduct(
     @CurrentUser() user: AuthenticatedUser,
     @Param("id", new ParseUUIDPipe()) id: string,
     @Body() input: unknown,
+    @Headers("if-match") expectedVersion?: string,
   ) {
-    return this.admin.saveProduct(user, input, id);
+    return this.admin.saveProduct(user, input, id, expectedVersion);
   }
   @Delete("products/:id") deleteProduct(
     @CurrentUser() user: AuthenticatedUser,

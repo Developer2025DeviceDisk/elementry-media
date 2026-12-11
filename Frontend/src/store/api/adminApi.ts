@@ -22,6 +22,10 @@ export interface AnalyticsPoint {
   revenue: number;
   orders: number;
 }
+export interface ProductOptions {
+  categories: { id: string; name: string; slug: string; parentId: string; active: boolean }[];
+  brands: { id: string; name: string; active: boolean }[];
+}
 export const adminApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     getDashboard: build.query<Dashboard, void>({
@@ -30,10 +34,36 @@ export const adminApi = baseApi.injectEndpoints({
     }),
     getAdminProducts: build.query<
       PageResult<Product>,
-      PageParams & { q?: string; status?: string; sort?: string }
+      PageParams & { q?: string; status?: string; sort?: string; category?: string; brand?: string }
     >({
       query: (params) => ({ url: 'admin/products', params }),
       providesTags: [{ type: 'ProductList', id: 'ADMIN' }],
+    }),
+    getAdminProduct: build.query<Product, string>({
+      query: (id) => `admin/products/${encodeURIComponent(id)}`,
+      providesTags: (_, __, id) => [{ type: 'Product', id }],
+    }),
+    getProductOptions: build.query<ProductOptions, void>({
+      query: () => 'admin/products/options',
+      providesTags: ['Management', 'Category'],
+    }),
+    productLookup: build.query<Product[], string[]>({
+      query: (ids) => ({ url: 'admin/products/lookup', params: { ids: ids.join(',') } }),
+      providesTags: ['ProductList'],
+    }),
+    bulkProducts: build.mutation<
+      { count: number; action: string },
+      { ids: string[]; action: string }
+    >({
+      query: (body) => ({ url: 'admin/products/bulk', method: 'POST', body }),
+      invalidatesTags: [
+        'Product',
+        'ProductList',
+        'Content',
+        'Management',
+        'Inventory',
+        'Dashboard',
+      ],
     }),
     createProduct: build.mutation<Product, ProductInput>({
       query: (body) => ({ url: 'admin/products', method: 'POST', body }),
@@ -126,6 +156,11 @@ export const adminApi = baseApi.injectEndpoints({
 export const {
   useGetDashboardQuery,
   useGetAdminProductsQuery,
+  useGetAdminProductQuery,
+  useLazyGetAdminProductQuery,
+  useGetProductOptionsQuery,
+  useProductLookupQuery,
+  useBulkProductsMutation,
   useCreateProductMutation,
   useUpdateProductMutation,
   useDeleteProductMutation,

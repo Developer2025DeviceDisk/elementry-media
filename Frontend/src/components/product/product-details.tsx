@@ -47,6 +47,9 @@ export function ProductDetails({
       </p>
       <ProductActions product={product} />
       <p className="mt-6 text-xs text-muted-foreground">SKU: {product.sku}</p>
+      {!!product.tags?.length && (
+        <p className="mt-3 text-sm text-muted-foreground">Tags: {product.tags.join(', ')}</p>
+      )}
       {brand?.url && (
         <a
           href={brand.url}

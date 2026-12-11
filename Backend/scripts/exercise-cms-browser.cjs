@@ -267,18 +267,14 @@ module.exports = async function ({
     .selectOption(parent._id);
   await save();
   await editProduct();
+  await page.getByLabel("Category slug", { exact: true }).selectOption("show");
   await page
-    .getByLabel("Category slug", { exact: true })
+    .getByLabel("Subcategory", { exact: true })
     .selectOption("cms-child-category");
   await page
     .getByLabel("Brand name", { exact: true })
     .selectOption("MiNE Media");
-  await page
-    .getByLabel(
-      "Sections: featured, trending, new-arrival, best-seller (one per line)",
-      { exact: true },
-    )
-    .fill("featured");
+  await page.getByLabel("Featured", { exact: true }).check();
   await save();
   await publicPage.goto(`${web}/categories/cms-child-category`);
   await expect(

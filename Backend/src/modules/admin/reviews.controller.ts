@@ -19,6 +19,7 @@ import {
 } from "../../common/security/access";
 import { AdminService, recordView } from "./admin.service";
 import { listQuerySchema, parse } from "./admin.schemas";
+import {publishedProducts} from '../products/product-visibility';
 
 @Controller("products/:id/reviews")
 export class ReviewsController {
@@ -28,7 +29,7 @@ export class ReviewsController {
     @Query() input: Record<string, string>,
   ) {
     const q = parse(listQuerySchema, input);
-    if (!(await this.admin.mongo.products.findOne({ _id: id, active: true })))
+    if (!(await this.admin.mongo.products.findOne({ _id: id, ...publishedProducts })))
       throw new NotFoundException("Product not found");
     const filter = {
       kind: "reviews",
@@ -72,7 +73,7 @@ export class ReviewsController {
         .strict(),
       input,
     );
-    if (!(await this.admin.mongo.products.findOne({ _id: id, active: true })))
+    if (!(await this.admin.mongo.products.findOne({ _id: id, ...publishedProducts })))
       throw new NotFoundException("Product not found");
     const purchased = await this.admin.mongo.orderItems
       .aggregate([

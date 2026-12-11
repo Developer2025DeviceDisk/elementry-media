@@ -1,5 +1,7 @@
 # Admin/CMS verification — 11 December 2026
 
+This records the earlier CMS audit. See [the subsequent product management report](product-management-test-report.md) for the current product features, database counts and latest verification.
+
 The existing storefront is now managed through the real admin API and MongoDB. The configured application database was migrated; these source changes have **not** been deployed to Render/Vercel.
 
 ## Changes and fixes

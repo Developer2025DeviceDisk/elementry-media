@@ -11,6 +11,9 @@ const { PasswordService } = require("../dist/modules/auth/password.service");
 const {
   SiteContentMigration,
 } = require("../dist/modules/admin/site-content.migration");
+const {
+  ProductCollectionsMigration,
+} = require("../dist/modules/admin/product-collections.migration");
 async function main() {
   const mongo = new MongoDbService(
     new ConfigService(validateEnvironment(process.env)),
@@ -18,9 +21,10 @@ async function main() {
   try {
     await mongo.client.connect();
     await setupMongoSchema(mongo.db);
-    await new SiteContentMigration(
-      new AdminService(mongo, new PasswordService()),
-    ).run();
+    const admin = new AdminService(mongo, new PasswordService());
+    const site = new SiteContentMigration(admin);
+    await site.run();
+    await new ProductCollectionsMigration(admin, site).run();
     console.log(
       "Site content migration verified. Existing prices, stock and saved edits preserved.",
     );

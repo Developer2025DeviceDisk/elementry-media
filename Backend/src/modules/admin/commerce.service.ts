@@ -21,6 +21,7 @@ import {
 } from "../../infrastructure/mongodb/money";
 import { AdminService, ManagedRecord, productView } from "./admin.service";
 import { parse, resourceSchemas } from "./admin.schemas";
+import {isPurchasable,publishedProducts} from '../products/product-visibility';
 
 const addressSchema = z
   .object({
@@ -121,7 +122,7 @@ export class CommerceService {
     const items = data.items
       .map((item) => {
         const product = products.find((p) => p._id === item.productId);
-        if (!product?.active && strict)
+        if (!isPurchasable(product) && strict)
           throw new ConflictException(
             "A cart product is no longer available; remove it before checkout",
           );
@@ -394,7 +395,7 @@ export class CommerceService {
               : v,
           );
         const changed = await this.admin.mongo.products.updateOne(
-          { _id: p._id, active: true, stock: { $gte: line.quantity } },
+          { _id: p._id, ...publishedProducts, availability: {$exists:false}, stock: { $gte: line.quantity } },
           {
             $inc: { stock: -line.quantity },
             $set: {

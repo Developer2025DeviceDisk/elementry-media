@@ -22,7 +22,7 @@ export function AddToCartButton({
   disabled?: boolean;
   quantity?: number;
   intent?: 'cart' | 'checkout';
-  availability?: 'on-request';
+  availability?: 'on-request' | 'out-of-stock';
 }) {
   const router = useRouter();
   const dispatch = useAppDispatch();
@@ -31,7 +31,7 @@ export function AddToCartButton({
     try {
       if (
         !env.commerce ||
-        availability === 'on-request' ||
+        Boolean(availability) ||
         !Number.isInteger(quantity) ||
         quantity < 1 ||
         quantity > stock ||
@@ -53,7 +53,7 @@ export function AddToCartButton({
         variant={intent === 'checkout' ? 'outline' : 'default'}
         disabled={
           !env.commerce ||
-          availability === 'on-request' ||
+          Boolean(availability) ||
           stock <= 0 ||
           !Number.isInteger(quantity) ||
           quantity < 1 ||

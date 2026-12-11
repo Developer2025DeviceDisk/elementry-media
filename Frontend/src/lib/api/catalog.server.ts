@@ -34,6 +34,16 @@ export const getProduct = cache(async (slug: string) => {
     store.dispatch(productApi.util.resetApiState());
   }
 });
+export const getRelatedProducts = cache(async (id: string) => {
+  const store = makeStore();
+  const request = store.dispatch(productApi.endpoints.getRelatedProducts.initiate(id));
+  try {
+    return await request.unwrap();
+  } finally {
+    request.unsubscribe();
+    store.dispatch(productApi.util.resetApiState());
+  }
+});
 export const getCategory = cache(async (slug: string) => {
   const store = makeStore();
   const request = store.dispatch(categoryApi.endpoints.getCategoryBySlug.initiate(slug));

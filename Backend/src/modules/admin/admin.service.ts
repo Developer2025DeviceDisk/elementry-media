@@ -7,6 +7,8 @@ import {
 } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import { ClientSession, Document, Filter } from "mongodb";
+import { publishedProducts } from "../products/product-visibility";
+import {categorySlugs} from '../products/category-tree';
 import Decimal from "decimal.js";
 import { z } from "zod";
 import { AuthenticatedUser } from "../../common/security/access";
@@ -45,6 +47,7 @@ export function productView(p: ProductDocument) {
   return {
     id: _id,
     ...fields,
+    status: fields.status ?? (fields.active ? "active" : "inactive"),
     price: serializeMoney(price),
     ...(regularPrice ? { regularPrice: serializeMoney(regularPrice) } : {}),
   };
@@ -118,24 +121,22 @@ export class AdminService {
     session: ClientSession,
     details: Record<string, unknown> = {},
   ) {
-    await this.mongo.db
-      .collection<ManagedRecord>("activityLogs")
-      .insertOne(
-        {
-          _id: randomUUID(),
-          kind: "activity",
-          data: {
-            actorId: user.id,
-            actorName: user.name,
-            action,
-            targetId,
-            ...details,
-          },
-          createdAt: new Date(),
-          updatedAt: new Date(),
+    await this.mongo.db.collection<ManagedRecord>("activityLogs").insertOne(
+      {
+        _id: randomUUID(),
+        kind: "activity",
+        data: {
+          actorId: user.id,
+          actorName: user.name,
+          action,
+          targetId,
+          ...details,
         },
-        { session },
-      );
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+      { session },
+    );
   }
   async notify(
     type: string,
@@ -143,18 +144,16 @@ export class AdminService {
     message: string,
     session?: ClientSession,
   ) {
-    await this.mongo.db
-      .collection<ManagedRecord>("notifications")
-      .insertOne(
-        {
-          _id: randomUUID(),
-          kind: type,
-          data: { targetId, message, read: false },
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        },
-        { session },
-      );
+    await this.mongo.db.collection<ManagedRecord>("notifications").insertOne(
+      {
+        _id: randomUUID(),
+        kind: type,
+        data: { targetId, message, read: false },
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+      { session },
+    );
   }
   async listProducts(user: AuthenticatedUser, input: unknown) {
     await this.authorize(user, "products");
@@ -166,9 +165,24 @@ export class AdminService {
           })),
         }
       : {};
-    if (q.status === "active") filter.active = true;
-    if (q.status === "inactive") filter.active = false;
-    if (q.status === "out-of-stock") filter.stock = 0;
+    if (q.status === "active") Object.assign(filter, publishedProducts);
+    if (q.status === "draft") filter.status = "draft";
+    if (q.status === "inactive") {
+      filter.active = false;
+      filter.status = { $ne: "draft" };
+    }
+    if (q.status === "out-of-stock")
+      filter.$and = [{ $or: [{ stock: 0 }, { availability: "out-of-stock" }] }];
+    if (q.category) {
+      const names = await categorySlugs(this.mongo.db, q.category);
+      filter.$and = [
+        ...(filter.$and ?? []),
+        {
+          $or: [{ category: { $in: names } }, { subcategory: { $in: names } }],
+        },
+      ];
+    }
+    if (q.brand) filter.brand = q.brand;
     if (q.status === "low-stock")
       filter.$expr = {
         $lte: ["$stock", { $ifNull: ["$lowStockThreshold", 5] }],
@@ -194,13 +208,153 @@ export class AdminService {
     ]);
     return { data: data.map(productView), total, page: q.page, limit: q.limit };
   }
-  async saveProduct(user: AuthenticatedUser, input: unknown, id?: string) {
+  async product(user: AuthenticatedUser, id: string) {
+    await this.authorize(user, "products");
+    const product = await this.mongo.products.findOne({ _id: id });
+    if (!product) throw new NotFoundException("Product not found");
+    return productView(product);
+  }
+  async productOptions(user: AuthenticatedUser) {
+    await this.authorize(user, "products");
+    const records = await this.records
+      .find({ kind: { $in: ["categories", "brands"] } })
+      .sort({ "data.sortOrder": 1, _id: 1 })
+      .toArray();
+    return {
+      categories: records
+        .filter((r) => r.kind === "categories")
+        .map(recordView),
+      brands: records.filter((r) => r.kind === "brands").map(recordView),
+    };
+  }
+  async productLookup(user: AuthenticatedUser, input: unknown) {
+    await this.authorize(user, "products");
+    const { ids } = parse(
+      z
+        .object({
+          ids: z
+            .string()
+            .max(2000)
+            .transform((s) => s.split(","))
+            .pipe(z.array(z.string().uuid()).min(1).max(30)),
+        })
+        .strict(),
+      input,
+    );
+    return (
+      await this.mongo.products.find({ _id: { $in: ids } }).toArray()
+    ).map(productView);
+  }
+  async bulkProducts(user: AuthenticatedUser, input: unknown) {
+    await this.authorize(user, "products");
+    const dto = parse(
+      z
+        .object({
+          ids: z
+            .array(z.string().uuid())
+            .min(1)
+            .max(100)
+            .refine((ids) => new Set(ids).size === ids.length),
+          action: z.enum(["active", "draft", "inactive", "delete"]),
+        })
+        .strict(),
+      input,
+    );
+    return this.transaction(async (session) => {
+      if (
+        (await this.mongo.products.countDocuments(
+          { _id: { $in: dto.ids } },
+          { session },
+        )) !== dto.ids.length
+      )
+        throw new NotFoundException(
+          "A selected product no longer exists; refresh the list",
+        );
+      if (dto.action === "delete") {
+        if (
+          await this.mongo.orderItems.findOne(
+            { productId: { $in: dto.ids } },
+            { session },
+          )
+        )
+          throw new ConflictException(
+            "A selected product has order history. No products were deleted; deactivate it instead.",
+          );
+        await this.mongo.products.deleteMany(
+          { _id: { $in: dto.ids } },
+          { session },
+        );
+        await this.removeProductReferences(dto.ids, session);
+      } else
+        await this.mongo.products.updateMany(
+          { _id: { $in: dto.ids } },
+          {
+            $set: {
+              status: dto.action,
+              active: dto.action === "active",
+              updatedAt: new Date(),
+            },
+          },
+          { session },
+        );
+      await this.audit(
+        user,
+        `products.bulk-${dto.action}`,
+        "products",
+        session,
+        { productIds: dto.ids, count: dto.ids.length },
+      );
+      return { count: dto.ids.length, action: dto.action };
+    });
+  }
+  private async removeProductReferences(ids: string[], session: ClientSession) {
+    await this.mongo.products.updateMany(
+      { relatedProductIds: { $in: ids } },
+      {
+        $pull: { relatedProductIds: { $in: ids } },
+        $set: { updatedAt: new Date() },
+      },
+      { session },
+    );
+    await this.records.updateMany(
+      { kind: "sections", "data.productIds": { $in: ids } },
+      [
+        {
+          $set: {
+            "data.productIds": {
+              $filter: {
+                input: "$data.productIds",
+                as: "id",
+                cond: { $not: [{ $in: ["$$id", ids] }] },
+              },
+            },
+            updatedAt: new Date(),
+          },
+        },
+      ],
+      { session },
+    );
+  }
+  async saveProduct(
+    user: AuthenticatedUser,
+    input: unknown,
+    id?: string,
+    expectedVersion?: string,
+  ) {
     await this.authorize(user, "products");
     return this.transaction(async (session) => {
       const previous = id
         ? await this.mongo.products.findOne({ _id: id }, { session })
         : null;
       if (id && !previous) throw new NotFoundException("Product not found");
+      if (
+        previous &&
+        expectedVersion &&
+        previous.updatedAt.toISOString() !== expectedVersion
+      )
+        throw new ConflictException(
+          "This product changed after you opened it. Reload the editor before saving.",
+        );
       // PATCH preserves all fields not submitted by older product forms.
       const old = previous ? productView(previous) : {};
       const {
@@ -210,14 +364,32 @@ export class AdminService {
         ...existing
       } = old as Record<string, unknown>;
       const supplied = parse(z.record(z.string(), z.unknown()), input);
+      if (Object.hasOwn(supplied, "active"))
+        parse(z.boolean(), supplied.active);
       const merged: Record<string, unknown> = {
         ...existing,
         description: existing.description ?? "",
         ...supplied,
       };
+      merged.status = Object.hasOwn(supplied, "status")
+        ? supplied.status
+        : Object.hasOwn(supplied, "active")
+          ? supplied.active
+            ? "active"
+            : "inactive"
+          : (existing.status ??
+            (existing.active === false ? "inactive" : "active"));
+      merged.active = merged.status === "active";
+      if (
+        Object.hasOwn(supplied, "category") &&
+        !Object.hasOwn(supplied, "subcategory") &&
+        supplied.category !== existing.category
+      )
+        delete merged.subcategory;
       for (const key of [
         "slug",
         "category",
+        "subcategory",
         "brand",
         "regularPrice",
         "availability",
@@ -225,6 +397,47 @@ export class AdminService {
       ])
         if (merged[key] === "" || merged[key] === null) delete merged[key];
       const values = parse(productSchema, merged);
+      if (values.subcategory) {
+        const categories = await this.records
+          .find({ kind: "categories" }, { session })
+          .toArray();
+        let child = categories.find((r) => r.data.slug === values.subcategory);
+        const root = categories.find((r) => r.data.slug === values.category);
+        if (!child || !root || child._id === root._id)
+          throw new BadRequestException(
+            "Choose a subcategory belonging to the selected category",
+          );
+        const visited = new Set<string>();
+        while (child && child._id !== root._id && !visited.has(child._id)) {
+          visited.add(child._id);
+          child = categories.find((r) => r._id === child!.data.parentId);
+        }
+        if (child?._id !== root._id)
+          throw new BadRequestException(
+            "Subcategory must belong to the selected category",
+          );
+      }
+      if (
+        values.category &&
+        values.category !== previous?.category &&
+        !(await this.records.findOne(
+          { kind: "categories", "data.slug": values.category },
+          { session },
+        ))
+      )
+        throw new BadRequestException("Choose an existing category");
+      if (values.relatedProductIds?.includes(id ?? ""))
+        throw new BadRequestException("A product cannot be related to itself");
+      if (
+        values.relatedProductIds?.length &&
+        (await this.mongo.products.countDocuments(
+          { _id: { $in: values.relatedProductIds } },
+          { session },
+        )) !== values.relatedProductIds.length
+      )
+        throw new BadRequestException(
+          "A selected related product no longer exists",
+        );
       const stock = values.variants?.length
         ? values.variants.reduce((sum, v) => sum + v.stock, 0)
         : values.stock;
@@ -283,6 +496,7 @@ export class AdminService {
       )
         throw new NotFoundException("Product not found");
       await this.audit(user, "product.deleted", id, session);
+      await this.removeProductReferences([id], session);
       return { deleted: true };
     });
   }
@@ -406,12 +620,35 @@ export class AdminService {
         ...existing,
         ...supplied,
       }) as Record<string, unknown>;
-      if (old && kind === "categories" && old.data.slug !== data.slug &&
-          await this.mongo.products.findOne({ category: String(old.data.slug) }, { session }))
-        throw new ConflictException("Reassign products before changing this category URL slug");
-      if (old && kind === "brands" && old.data.name !== data.name &&
-          await this.mongo.products.findOne({ brand: String(old.data.name) }, { session }))
-        throw new ConflictException("Reassign products before changing this brand name");
+      if (
+        old &&
+        kind === "categories" &&
+        old.data.slug !== data.slug &&
+        (await this.mongo.products.findOne(
+          {
+            $or: [
+              { category: String(old.data.slug) },
+              { subcategory: String(old.data.slug) },
+            ],
+          },
+          { session },
+        ))
+      )
+        throw new ConflictException(
+          "Reassign products before changing this category URL slug",
+        );
+      if (
+        old &&
+        kind === "brands" &&
+        old.data.name !== data.name &&
+        (await this.mongo.products.findOne(
+          { brand: String(old.data.name) },
+          { session },
+        ))
+      )
+        throw new ConflictException(
+          "Reassign products before changing this brand name",
+        );
       if (kind === "categories" && data.parentId) {
         let parent = String(data.parentId);
         const visited = new Set([targetId]);
@@ -477,7 +714,12 @@ export class AdminService {
           { session },
         )) ||
           (await this.mongo.products.findOne(
-            { category: String(record.data.slug) },
+            {
+              $or: [
+                { category: String(record.data.slug) },
+                { subcategory: String(record.data.slug) },
+              ],
+            },
             { session },
           )))
       )
@@ -769,7 +1011,9 @@ export class AdminService {
       this.mongo.products.countDocuments({
         $expr: { $lte: ["$stock", { $ifNull: ["$lowStockThreshold", 5] }] },
       }),
-      this.mongo.products.countDocuments({ stock: 0 }),
+      this.mongo.products.countDocuments({
+        $or: [{ stock: 0 }, { availability: "out-of-stock" }],
+      }),
       this.mongo.orders
         .aggregate([
           { $match: { status: { $in: ["PAID", "FULFILLED"] } } },

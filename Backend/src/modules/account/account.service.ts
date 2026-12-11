@@ -5,6 +5,8 @@ import { MongoDbService } from '../../infrastructure/mongodb/mongodb.service';
 import { OrderDocument, OrderItemDocument, OrderStatus } from '../../infrastructure/mongodb/models';
 import { serializeMoney } from '../../infrastructure/mongodb/money';
 import { PasswordService } from '../auth/password.service';
+import {publishedProducts} from '../products/product-visibility';
+import {serializeProduct} from '../products/products.service';
 import { AccountQuery, AddressDto, ChangePasswordDto, PreferencesDto, ProfileDto, ReturnReviewDto, TrackingDto, UpiDto } from './account.dto';
 import { CustomerAccountDocument, OrderTrackingDocument, ReturnDocument, trackingStatuses } from './account.models';
 
@@ -138,16 +140,15 @@ export class AccountService {
   }
   async wishlist(userId: string) {
     const account = await this.account(userId);
-    const products = await this.mongo.products.find({ _id: { $in: account.wishlistProductIds } }).toArray();
+    const products = await this.mongo.products.find({ _id: { $in: account.wishlistProductIds }, ...publishedProducts }).toArray();
     return account.wishlistProductIds.flatMap(id => {
       const product = products.find(product => product._id === id);
       if (!product) return [];
-      return [{ id: product._id, sku: product.sku, name: product.name, ...(product.brand ? { brand: product.brand } : {}), description: product.description, price: serializeMoney(product.price), currency: product.currency,
-        stock: product.stock, active: product.active, createdAt: product.createdAt.toISOString(), updatedAt: product.updatedAt.toISOString() }];
+      return [serializeProduct(product)];
     });
   }
   async addWishlist(userId: string, productId: string) {
-    if (!await this.mongo.products.findOne({ _id: productId, active: true })) throw new NotFoundException('Product not found');
+    if (!await this.mongo.products.findOne({ _id: productId, ...publishedProducts })) throw new NotFoundException('Product not found');
     await this.mutateAccount(userId, account => {
       if (!account.wishlistProductIds.includes(productId)) {
         if (account.wishlistProductIds.length >= 200) throw new ConflictException('Your wishlist can contain up to 200 products');

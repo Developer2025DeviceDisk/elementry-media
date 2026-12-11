@@ -4,6 +4,7 @@ import { Package } from 'lucide-react';
 import type { Product } from '@/types/product';
 import { productSlug } from '@/lib/utils';
 import { PriceDisplay } from './price-display';
+import { StockStatus } from './stock-status';
 export function ProductCard({ product, eager = false }: { product: Product; eager?: boolean }) {
   const image = product.images?.find((src) => src.startsWith('/') && !src.startsWith('//'));
   return (
@@ -35,6 +36,9 @@ export function ProductCard({ product, eager = false }: { product: Product; eage
             regularPrice={product.regularPrice}
           />
         </p>
+        <div className="mt-3">
+          <StockStatus stock={product.stock} availability={product.availability} />
+        </div>
       </Link>
     </article>
   );

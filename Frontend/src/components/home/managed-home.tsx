@@ -55,6 +55,8 @@ export function ManagedHome({
             : (content.videos ?? [])
                 .filter((v) => v.homepage)
                 .map((v) => ({ ...v, title: v.name }));
+        if (s.type === 'products' && !(content.productCollections[s.id] ?? []).length)
+          return <div key={s.id} id={s.slug} className="scroll-mt-24" />;
         return (
           <section
             id={s.slug}

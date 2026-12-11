@@ -17,14 +17,14 @@ describe('catalog search', () => {
   const findOne = jest.fn();
   const remember = jest.fn((_key: string, _ttl: number, loader: () => Promise<unknown>) => loader());
   const service = new ProductsService(
-    { products: { find, findOne, aggregate: () => ({ toArray: async () => [] }) } } as unknown as MongoDbService,
+    { products: { find, findOne, aggregate: () => ({ toArray: async () => [] }) },db:{collection:()=>({find:()=>({project:()=>({toArray:async()=>[]})})})} } as unknown as MongoDbService,
     { remember } as unknown as CacheService,
     { get: () => 60 } as unknown as ConfigService<Environment, true>,
   );
   beforeEach(() => jest.clearAllMocks());
   it('searches active products by name, SKU, and description with pagination', async () => {
     await service.list({ page: 2, limit: 12, q: '  Camera  ' });
-    expect(find).toHaveBeenCalledWith({ active: true, $or: ['name', 'sku', 'description'].map(field => ({ [field]: { $regex: 'Camera', $options: 'i' } })) });
+    expect(find).toHaveBeenCalledWith({ active: true,status:{$nin:['draft','inactive']}, $or: ['name', 'sku', 'description'].map(field => ({ [field]: { $regex: 'Camera', $options: 'i' } })) });
     expect(skip).toHaveBeenCalledWith(12);
     expect(limit).toHaveBeenCalledWith(12);
     expect(sort).toHaveBeenCalledWith({ createdAt: -1, _id: -1 });
@@ -55,7 +55,7 @@ describe('catalog search', () => {
   });
   it('filters Show independently of brand and search and isolates its cache', async () => {
     await service.list({ page: 1, limit: 12, category: ' Show ', brand: 'MiNE Media', q: 'A5' });
-    expect(find).toHaveBeenCalledWith(expect.objectContaining({ active: true, category: 'show', brand: expect.any(Object), $or: expect.any(Array) }));
+    expect(find).toHaveBeenCalledWith(expect.objectContaining({ active: true, $and:[{$or:[{category:{$in:['show']}},{subcategory:{$in:['show']}}]}], brand: expect.any(Object), $or: expect.any(Array) }));
     await service.list({ page: 1, limit: 12, brand: 'MiNE Media', q: 'A5' });
     expect(remember.mock.calls[0][0]).not.toBe(remember.mock.calls[1][0]);
     expect(await validate(plainToInstance(ProductQuery, { category: ['show'] }))).not.toHaveLength(0);

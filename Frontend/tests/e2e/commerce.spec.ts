@@ -182,6 +182,44 @@ test('admin login, product creation and updates, and order management', async ({
     .selectOption('DELIVERED');
   await page.getByRole('button', { name: 'Save order', exact: true }).click();
   await expect.poll(() => state.orders[0].status).toBe('FULFILLED');
+  await page.goto('/admin/products');
+  await expect(page.getByRole('row').filter({ hasText: 'Studio Headphones Pro' })).toBeVisible();
+  await page.route(
+    (url) =>
+      url.pathname === '/api/v1/admin/products' &&
+      url.searchParams.get('q') === 'Studio Headphones',
+    async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 750));
+      await route.fallback();
+    },
+  );
+  const filteredProducts = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === '/api/v1/admin/products' &&
+      new URL(response.url()).searchParams.get('q') === 'Studio Headphones',
+  );
+  // Act immediately after typing: the delayed search must finish before a row
+  // action can open a dialog, otherwise the new query can unmount that dialog.
+  await page.getByLabel('Search products', { exact: true }).fill('Studio Headphones');
+  await page
+    .getByRole('row')
+    .filter({ hasText: 'Studio Headphones Pro' })
+    .getByRole('button', { name: 'Delete', exact: true })
+    .click();
+  await filteredProducts;
+  const confirmation = page.getByRole('alertdialog');
+  await expect(confirmation).toBeVisible();
+  await confirmation.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(page.getByRole('row').filter({ hasText: 'Studio Headphones Pro' })).toBeVisible();
+  await page
+    .getByRole('row')
+    .filter({ hasText: 'Studio Headphones Pro' })
+    .getByRole('button', { name: 'Delete', exact: true })
+    .click();
+  await confirmation.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await expect
+    .poll(() => state.products.some((p) => p.name === 'Studio Headphones Pro'))
+    .toBe(false);
 });
 test('empty and error states remain readable without leaking backend errors', async ({ page }) => {
   const state = await mockApi(page, { emptyProducts: true });
