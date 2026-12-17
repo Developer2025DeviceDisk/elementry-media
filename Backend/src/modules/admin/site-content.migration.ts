@@ -20,6 +20,23 @@ export class SiteContentMigration implements OnApplicationBootstrap {
   async onApplicationBootstrap() {
     if (process.env.NODE_ENV !== "test") await this.run();
   }
+  private async linkImportedAboutPage() {
+    const page = await this.admin.records.findOne({
+      kind: "pages",
+      "data.slug": "about",
+    });
+    if (!page) return;
+    // Upgrade the original duplicate copy once. An explicitly cleared source,
+    // custom section, or deliberately deleted record must remain untouched.
+    await this.admin.records.updateOne(
+      {
+        _id: contentId("sections", "about"),
+        kind: "sections",
+        "data.sourcePageId": { $exists: false },
+      },
+      { $set: { "data.sourcePageId": page._id, updatedAt: new Date() } },
+    );
+  }
   async run() {
     const snapshot = JSON.parse(
       readFileSync(
@@ -49,6 +66,7 @@ export class SiteContentMigration implements OnApplicationBootstrap {
             { $set: { [path]: value, updatedAt: new Date() } },
           );
       }
+      await this.linkImportedAboutPage();
       return { migrated: false };
     }
     await this.admin.mongo.db
@@ -217,6 +235,21 @@ export class SiteContentMigration implements OnApplicationBootstrap {
       return { migrated: true, counts, products };
     });
     Logger.log(JSON.stringify(result), "SiteContentMigration");
+    // New imports have the schema default; explicitly link their About copy.
+    if (result.migrated) {
+      const page = await this.admin.records.findOne({
+        kind: "pages",
+        "data.slug": "about",
+      });
+      if (page)
+        await this.admin.records.updateOne(
+          {
+            _id: contentId("sections", "about"),
+            kind: "sections",
+          },
+          { $set: { "data.sourcePageId": page._id, updatedAt: new Date() } },
+        );
+    }
     return result;
   }
 }

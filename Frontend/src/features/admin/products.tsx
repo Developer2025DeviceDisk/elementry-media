@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import Link from 'next/link';
 import { Package } from 'lucide-react';
 import { env } from '@/config/env';
 import { useDebounce } from '@/hooks/use-debounce';
@@ -17,7 +18,7 @@ import { FeatureUnavailable, LoadingSpinner, ErrorState } from '@/components/com
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ConfirmationDialog } from '@/components/ui/alert-dialog';
-import { money } from '@/lib/utils';
+import { money, productSlug } from '@/lib/utils';
 import { productErrorMessage } from '@/lib/api/errors';
 import { AdminProductForm } from './product-form';
 import { ProductPreview } from './product-preview';
@@ -29,6 +30,7 @@ export function AdminProducts() {
     [category, setCategory] = useState(''),
     [brand, setBrand] = useState('');
   const [editing, setEditing] = useState<Product | 'new' | null>(null),
+    [savedProduct, setSavedProduct] = useState<Product | null>(null),
     [viewing, setViewing] = useState<string | null>(null),
     [selected, setSelected] = useState<string[]>([]),
     [action, setAction] = useState('inactive'),
@@ -80,6 +82,7 @@ export function AdminProducts() {
       );
       setSelected([]);
       setEditing(null);
+      setSavedProduct(null);
     } catch (e) {
       setFailure(productErrorMessage(e));
     }
@@ -196,6 +199,7 @@ export function AdminProducts() {
             setEditing('new');
             setViewing(null);
             setMessage('');
+            setSavedProduct(null);
           }}
         >
           Create product
@@ -211,12 +215,32 @@ export function AdminProducts() {
         <AdminProductForm
           key={editing === 'new' ? 'new' : editing.id}
           product={editing === 'new' ? undefined : editing}
-          onDone={() => setEditing(null)}
+          onDone={(saved) => {
+            setEditing(null);
+            if (saved) {
+              setSavedProduct(saved);
+              setMessage(
+                saved.active && saved.status === 'active'
+                  ? `${saved.name} saved and published to the website.`
+                  : `${saved.name} saved as ${saved.status ?? 'inactive'}. Choose Active — published to display it on the website.`,
+              );
+            }
+          }}
         />
       )}
       {message && (
         <p role="status" className="mb-5 rounded-xl border bg-accent p-4">
           {message}
+          {savedProduct?.active && savedProduct.status === 'active' && (
+            <Link
+              href={`/products/${productSlug(savedProduct)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="ml-2 font-medium underline"
+            >
+              View on website
+            </Link>
+          )}
         </p>
       )}
       {failure && (
@@ -394,6 +418,7 @@ export function AdminProducts() {
                         .unwrap()
                         .then(() => {
                           setMessage('Product deleted.');
+                          setSavedProduct(null);
                           setSelected((prev) => prev.filter((id) => id !== r.id));
                           if (viewing === r.id) setViewing(null);
                           if (editing && editing !== 'new' && editing.id === r.id) setEditing(null);

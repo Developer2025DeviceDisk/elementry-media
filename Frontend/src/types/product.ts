@@ -56,6 +56,7 @@ export interface Category {
   name: string;
   slug: string;
   description?: string;
+  image?: string;
   seo?: {
     title?: string;
     description?: string;

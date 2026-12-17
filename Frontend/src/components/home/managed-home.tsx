@@ -219,6 +219,15 @@ export function ManagedHome({
                       href={`/categories/${c.slug}`}
                       className="rounded-xl border bg-background p-6"
                     >
+                      {c.image && (
+                        <Image
+                          src={c.image}
+                          alt=""
+                          width={400}
+                          height={240}
+                          className="mb-5 h-40 w-full object-contain"
+                        />
+                      )}
                       <h3 className="text-xl font-semibold">{c.name}</h3>
                       <p className="mt-3 text-muted-foreground">{c.description}</p>
                     </Link>

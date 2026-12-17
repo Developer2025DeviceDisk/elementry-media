@@ -213,6 +213,108 @@ describe("Database CMS migration and publication", () => {
       ).toBeNull();
     },
   );
+  it("links the original About section to its page, tracks page changes and deletions, and preserves an explicit independent source", async () => {
+    const publicContent = async () =>
+      (
+        await request(app.getHttpServer())
+          .get("/api/v1/content?version=2")
+          .expect(200)
+      ).body;
+    const about = (
+      await owner.get("/api/v1/admin/pages").expect(200)
+    ).body.find((p: { slug: string }) => p.slug === "about");
+    const before = await publicContent();
+    const section = before.sections.find(
+      (s: { slug: string }) => s.slug === "about",
+    );
+    expect(section.sourcePageId).toBe(about.id);
+    expect(section.content).toBe(about.content);
+    // Reproduce the existing deployment, whose imported section predates linking.
+    await mongo.db
+      .collection("adminRecords")
+      .updateOne({ _id: section.id }, { $unset: { "data.sourcePageId": "" } });
+    await migration.run();
+    expect(
+      (await publicContent()).sections.find(
+        (s: { id: string }) => s.id === section.id,
+      ).sourcePageId,
+    ).toBe(about.id);
+    await owner
+      .patch(`/api/v1/admin/pages/${about.id}`)
+      .send({ content: "Saved canonical about content" })
+      .expect(200);
+    const updated = await publicContent();
+    expect(updated.revision).not.toBe(before.revision);
+    expect(
+      updated.sections.find((s: { id: string }) => s.id === section.id).content,
+    ).toBe("Saved canonical about content");
+    await request(app.getHttpServer())
+      .get("/api/v1/content/pages/about")
+      .expect(200)
+      .expect((r) =>
+        expect(r.body.content).toBe("Saved canonical about content"),
+      );
+    await owner
+      .patch(`/api/v1/admin/pages/${about.id}`)
+      .send({ active: false })
+      .expect(200);
+    expect(
+      (await publicContent()).sections.some(
+        (s: { id: string }) => s.id === section.id,
+      ),
+    ).toBe(false);
+    await request(app.getHttpServer())
+      .get("/api/v1/content/pages/about")
+      .expect(404);
+    await owner
+      .patch(`/api/v1/admin/pages/${about.id}`)
+      .send({ active: true, content: "" })
+      .expect(200);
+    expect(
+      (await publicContent()).sections.find(
+        (s: { id: string }) => s.id === section.id,
+      ).content,
+    ).toBe("");
+    await owner
+      .patch(`/api/v1/admin/sections/${section.id}`)
+      .send({ sourcePageId: randomUUID() })
+      .expect(400);
+    await owner
+      .patch(`/api/v1/admin/sections/${section.id}`)
+      .send({ sourcePageId: "", content: "Independent saved section" })
+      .expect(200);
+    await migration.run();
+    expect(
+      (await publicContent()).sections.find(
+        (s: { id: string }) => s.id === section.id,
+      ).sourcePageId,
+    ).toBe("");
+    await owner
+      .patch(`/api/v1/admin/sections/${section.id}`)
+      .send({ sourcePageId: about.id })
+      .expect(200);
+    const beforeDeletion = await publicContent();
+    await owner.delete(`/api/v1/admin/pages/${about.id}`).expect(200);
+    const afterDeletion = await publicContent();
+    expect(afterDeletion.revision).not.toBe(beforeDeletion.revision);
+    expect(
+      afterDeletion.sections.some((s: { id: string }) => s.id === section.id),
+    ).toBe(false);
+    await migration.run();
+    await request(app.getHttpServer())
+      .get("/api/v1/content/pages/about")
+      .expect(404);
+    await owner
+      .patch(`/api/v1/admin/sections/${section.id}`)
+      .send({ sourcePageId: "", content: "Independent saved section" })
+      .expect(200);
+    await migration.run();
+    expect(
+      (await publicContent()).sections.find(
+        (s: { id: string }) => s.id === section.id,
+      ).content,
+    ).toBe("Independent saved section");
+  }, 120000);
   it("stores multipart media, verifies bytes, and serves full and ranged content", async () => {
     const png = Buffer.from(
       "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=",

@@ -7,6 +7,7 @@ import { Breadcrumbs } from '@/components/common/breadcrumbs';
 import { ErrorState } from '@/components/common/states';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
+import Image from 'next/image';
 interface Props {
   params: Promise<{ slug: string }>;
   searchParams: Promise<{ page?: string }>;
@@ -57,6 +58,15 @@ export default async function CategoryPage({ params, searchParams }: Props) {
         items={[{ label: 'Shop', href: '/products' }, { label: result.data.category.name }]}
       />
       <h1 className="text-3xl font-bold">{result.data.category.name}</h1>
+      {result.data.category.image && (
+        <Image
+          src={result.data.category.image}
+          alt={result.data.category.name}
+          width={800}
+          height={400}
+          className="mt-6 max-h-80 w-full rounded-xl object-contain"
+        />
+      )}
       <p className="mt-3 mb-8 max-w-2xl leading-relaxed text-muted-foreground">
         {result.data.category.description}
       </p>

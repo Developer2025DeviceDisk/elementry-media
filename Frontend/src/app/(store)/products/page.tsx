@@ -33,7 +33,8 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
       : q
         ? 'Search products'
         : settings?.catalogTitle,
-    description: brandData?.seo?.description || settings?.catalogDescription,
+    description:
+      brandData?.seo?.description || brandData?.description || settings?.catalogDescription,
     keywords: brandData?.seo?.keywords,
     openGraph: brandData?.seo?.image ? { images: [brandData.seo.image] } : undefined,
     ...(q || brand || category ? { robots: { index: false, follow: true } } : {}),
@@ -84,7 +85,9 @@ export default async function ProductsPage({ searchParams }: Props) {
                   : settings?.catalogTitle}
           </h1>
           <p className="mt-3 text-muted-foreground">
-            {q ? `Showing results for “${q}”` : settings?.catalogDescription}
+            {q
+              ? `Showing results for “${q}”`
+              : knownBrand?.description || settings?.catalogDescription}
           </p>
         </div>
         {env.search && (

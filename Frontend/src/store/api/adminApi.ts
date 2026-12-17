@@ -67,7 +67,7 @@ export const adminApi = baseApi.injectEndpoints({
     }),
     createProduct: build.mutation<Product, ProductInput>({
       query: (body) => ({ url: 'admin/products', method: 'POST', body }),
-      invalidatesTags: ['ProductList', 'Inventory', 'Dashboard'],
+      invalidatesTags: ['ProductList', 'Content', 'Inventory', 'Dashboard'],
     }),
     updateProduct: build.mutation<Product, { id: string; data: Partial<ProductInput> }>({
       query: ({ id, data }) => ({
@@ -75,13 +75,20 @@ export const adminApi = baseApi.injectEndpoints({
         method: 'PATCH',
         body: data,
       }),
-      invalidatesTags: (_, __, { id }) => [{ type: 'Product', id }, 'ProductList', 'Inventory'],
+      invalidatesTags: (_, __, { id }) => [
+        { type: 'Product', id },
+        'ProductList',
+        'Content',
+        'Inventory',
+        'Dashboard',
+      ],
     }),
     deleteProduct: build.mutation<void, string>({
       query: (id) => ({ url: `admin/products/${encodeURIComponent(id)}`, method: 'DELETE' }),
       invalidatesTags: (_, __, id) => [
         { type: 'Product', id },
         'ProductList',
+        'Content',
         'Inventory',
         'Dashboard',
       ],

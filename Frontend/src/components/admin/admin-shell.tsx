@@ -1,18 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import {
-  LayoutDashboard,
-  Package,
-  Layers,
-  Receipt,
-  Users,
-  Boxes,
-  Ticket,
-  Star,
-  ChartNoAxesCombined,
-  Menu,
-} from 'lucide-react';
+import { LayoutDashboard, Package, Layers, Receipt, Users, Boxes, Menu } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { toggleSidebar, closeSidebar } from '@/store/slices/uiSlice';
 import { Button } from '@/components/ui/button';
@@ -25,9 +14,6 @@ const links = [
   { href: '/admin/orders', label: 'Orders', icon: Receipt },
   { href: '/admin/customers', label: 'Customers', icon: Users },
   { href: '/admin/inventory', label: 'Inventory', icon: Boxes },
-  { href: '/admin/coupons', label: 'Coupons', icon: Ticket },
-  { href: '/admin/reviews', label: 'Reviews', icon: Star },
-  { href: '/admin/analytics', label: 'Analytics', icon: ChartNoAxesCombined },
   ...[
     'brands',
     'banners',
@@ -37,18 +23,12 @@ const links = [
     'videos',
     'menus',
     'footer',
-    'socials',
-    'campaigns',
     'settings',
-    'roles',
   ].map((section) => ({
     href: `/admin/manage/${section}`,
     label: section[0].toUpperCase() + section.slice(1),
     icon: Layers,
   })),
-  { href: '/admin/notifications', label: 'Notifications', icon: Receipt },
-  { href: '/admin/activity', label: 'Activity logs', icon: Receipt },
-  { href: '/admin/staff', label: 'Admin users', icon: Users },
   { href: '/admin/security', label: 'My security', icon: Users },
 ];
 export function AdminSidebar() {
@@ -73,15 +53,7 @@ export function AdminSidebar() {
           .filter(
             ({ href }) =>
               href === '/admin/security' ||
-              permissions.includes(
-                href === '/admin'
-                  ? 'dashboard'
-                  : href === '/admin/staff'
-                    ? 'admins'
-                    : href === '/admin/analytics'
-                      ? 'reports'
-                      : href.split('/').at(-1)!,
-              ),
+              permissions.includes(href === '/admin' ? 'dashboard' : href.split('/').at(-1)!),
           )
           .map(({ href, label, icon: Icon }) => (
             <Link

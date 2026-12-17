@@ -30,6 +30,16 @@ module.exports = async function ({
     ).toHaveCount(0, { timeout: 30000 });
   };
   const productPath = `/products/browser-managed-product--${managed._id}`;
+  await require("./exercise-cms-sync-browser.cjs")({
+    page,
+    context,
+    db,
+    web,
+    managed,
+    frontendRoot,
+    monitor,
+    passed,
+  });
   await editProduct();
   await page
     .getByLabel("Upload image", { exact: true })
@@ -259,6 +269,12 @@ module.exports = async function ({
     .getByLabel("Category name", { exact: true })
     .fill("CMS child category");
   await page.getByLabel("URL slug", { exact: true }).fill("cms-child-category");
+  await page
+    .getByLabel("Description", { exact: true })
+    .fill("CMS saved category description");
+  await page
+    .getByLabel("Category image", { exact: true })
+    .fill("/images/products/mine-a320h/front.jpg");
   const parent = await db
     .collection("adminRecords")
     .findOne({ kind: "categories", "data.slug": "show" });
@@ -277,6 +293,12 @@ module.exports = async function ({
   await page.getByLabel("Featured", { exact: true }).check();
   await save();
   await publicPage.goto(`${web}/categories/cms-child-category`);
+  await expect(publicPage.locator("main")).toContainText(
+    "CMS saved category description",
+  );
+  await expect(
+    publicPage.getByRole("img", { name: "CMS child category", exact: true }),
+  ).toHaveAttribute("src", /mine-a320h/);
   await expect(
     publicPage.getByRole("heading", {
       name: "Browser managed product",
@@ -325,8 +347,11 @@ module.exports = async function ({
     ["statistics", "Statistic value", "9"],
     ["faq", "Question", "CMS homepage question?"],
   ]) {
-    await editRecord("sections", slug);
-    await page.getByLabel(field, { exact: true }).first().fill(value);
+    await editRecord(slug === "about" ? "pages" : "sections", slug);
+    await page
+      .getByLabel(slug === "about" ? "Page content" : field, { exact: true })
+      .first()
+      .fill(value);
     await save();
     if (slug === "services")
       await expect(
@@ -483,6 +508,9 @@ module.exports = async function ({
   await page
     .getByLabel("Brand logo", { exact: true })
     .fill("/images/brands/synco.png");
+  await page
+    .getByLabel("Description", { exact: true })
+    .fill("CMS saved brand description");
   await save();
   await publicPage.goto(web);
   const brand = publicPage.getByRole("link", {
@@ -493,6 +521,9 @@ module.exports = async function ({
   await expect(brand.locator("img")).toHaveAttribute(
     "src",
     "/images/brands/synco.png",
+  );
+  await expect(brand.locator("..")).toContainText(
+    "CMS saved brand description",
   );
   await editRecord("menus", "Main");
   await page
@@ -530,6 +561,9 @@ module.exports = async function ({
     .click();
   await page.getByLabel("Sales phone", { exact: true }).fill("+919876543210");
   await page
+    .getByLabel("Logo", { exact: true })
+    .fill("/images/brands/synco.png");
+  await page
     .getByLabel("Marquee announcement", { exact: true })
     .fill("CMS saved announcement");
   await page
@@ -544,11 +578,26 @@ module.exports = async function ({
     publicPage.getByLabel("Contact information", { exact: true }),
   ).toContainText("9876543210");
   await expect(publicPage.locator("footer")).toContainText("CMS saved footer");
+  await expect(publicPage.locator("header img").first()).toHaveAttribute(
+    "src",
+    "/images/brands/synco.png",
+  );
   await expect(publicPage.locator(".announcement-track")).toContainText(
     "CMS saved announcement",
   );
   await expect(publicPage).toHaveTitle(/CMS saved website title/);
   passed("Settings update contact details, marquee, footer and page metadata");
+  await require("./exercise-cms-links-browser.cjs")({
+    page,
+    publicPage,
+    context,
+    web,
+    managed,
+    monitor,
+    passed,
+    save,
+    editRecord,
+  });
   for (const width of [320, 360, 768, 1440]) {
     await publicPage.setViewportSize({ width, height: 900 });
     await expect

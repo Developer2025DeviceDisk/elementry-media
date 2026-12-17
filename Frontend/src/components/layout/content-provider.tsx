@@ -1,6 +1,8 @@
 'use client';
 import { createContext, useContext, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { useAppDispatch } from '@/store/hooks';
+import { baseApi } from '@/store/api/baseApi';
 import type { StoreContent } from '@/types/content';
 const ContentContext = createContext<StoreContent | null>(null);
 export const useStoreContent = () => useContext(ContentContext);
@@ -12,8 +14,10 @@ export function ContentProvider({
   children: React.ReactNode;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const dispatch = useAppDispatch();
   useEffect(() => {
-    let baseline = JSON.stringify(content);
+    const baseline = JSON.stringify(content);
     let pending = false;
     const controller = new AbortController();
     async function check() {
@@ -23,12 +27,24 @@ export function ContentProvider({
         const response = await fetch('/api/v1/content?version=2', {
           cache: 'no-store',
           credentials: 'omit',
-          signal: controller.signal,
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
         });
         if (!response.ok) return;
         const next = JSON.stringify(await response.json());
         if (next !== baseline) {
-          baseline = next;
+          // Server refresh alone cannot update mounted RTK Query consumers.
+          dispatch(
+            baseApi.util.invalidateTags([
+              'Product',
+              'ProductList',
+              'Category',
+              'Review',
+              'Cart',
+              'Wishlist',
+            ]),
+          );
+          // Keep comparing with the rendered snapshot until refresh commits.
+          // A failed/cancelled refresh is retried on the next check.
           router.refresh();
         }
       } catch {
@@ -38,12 +54,17 @@ export function ContentProvider({
       }
     }
     const timer = window.setInterval(() => void check(), 10000);
+    void check();
     window.addEventListener('focus', check);
+    window.addEventListener('online', check);
+    document.addEventListener('visibilitychange', check);
     return () => {
       controller.abort();
       window.clearInterval(timer);
       window.removeEventListener('focus', check);
+      window.removeEventListener('online', check);
+      document.removeEventListener('visibilitychange', check);
     };
-  }, [content, router]);
+  }, [content, router, pathname, dispatch]);
   return <ContentContext.Provider value={content}>{children}</ContentContext.Provider>;
 }

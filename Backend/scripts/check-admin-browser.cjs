@@ -29,6 +29,8 @@ const logs = [];
 const checks = [];
 const panelsOnly = process.argv.includes("--panels-only");
 const cmsOnly = process.argv.includes("--cms-only");
+const syncOnly = process.argv.includes("--sync-only");
+const isolatedBuild = syncOnly || process.argv.includes("--isolated-build");
 const productsOnly = process.argv.includes("--products-only");
 const production = process.argv.includes("--production");
 const errors = [];
@@ -214,7 +216,7 @@ async function main() {
     {
       ...common,
       NODE_ENV: production ? "production" : "development",
-      NEXT_TEST_BUILD: production ? "" : "browser",
+      NEXT_TEST_BUILD: production && !isolatedBuild ? "" : "browser",
       NEXT_PUBLIC_API_URL: api,
       NEXT_PUBLIC_APP_URL: web,
       NEXT_PUBLIC_ADMIN_API_ENABLED: "true",
@@ -367,6 +369,33 @@ async function main() {
     page.getByRole("heading", { name: "Published from admin" }),
   ).toBeVisible();
   passed("CMS publication appears on the public website");
+  if (syncOnly) {
+    await require("./exercise-cms-sync-browser.cjs")({
+      page,
+      context,
+      db,
+      web,
+      managed,
+      frontendRoot,
+      monitor,
+      passed,
+    });
+    if (errors.length) throw new Error(`Browser errors: ${errors.join("; ")}`);
+    await writeFile(
+      resolve(artifactRoot, "sync-results.json"),
+      JSON.stringify(
+        {
+          mode: production ? "sync-production" : "sync",
+          checks,
+          errors,
+          thirdPartyDiagnostics,
+        },
+        null,
+        2,
+      ),
+    );
+    return;
+  }
   if (cmsOnly) {
     await require("./exercise-cms-browser.cjs")({
       page,

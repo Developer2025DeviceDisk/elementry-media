@@ -96,7 +96,6 @@ export const managementFields: Record<string, Field[]> = {
     text('currency', 'Currency', 'text', 'INR'),
     text('stock', 'Stock quantity', 'number', 0),
     text('lowStockThreshold', 'Low stock alert threshold', 'number', 5),
-    active,
     {
       key: 'status',
       label: 'Product status',
@@ -206,6 +205,7 @@ export const managementFields: Record<string, Field[]> = {
   sections: [
     text('name', 'Internal name'),
     text('slug', 'Section anchor'),
+    text('sourcePageId', 'Page content source'),
     {
       key: 'type',
       label: 'Section type',

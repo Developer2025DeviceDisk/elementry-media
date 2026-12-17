@@ -168,6 +168,7 @@ test('admin login, product creation and updates, and order management', async ({
   await page.getByLabel('SKU', { exact: true }).fill('HEAD-001');
   await page.getByLabel('Selling price', { exact: true }).fill('3999.00');
   await page.getByLabel('Stock quantity', { exact: true }).fill('5');
+  await page.getByLabel('Category slug', { exact: true }).selectOption('show');
   await page.getByRole('button', { name: 'Save changes' }).click();
   const row = page.getByRole('row').filter({ hasText: 'Studio Headphones' });
   await expect(row).toBeVisible();

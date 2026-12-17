@@ -232,6 +232,7 @@ function Fields({
             ) : field.type === 'select' ? (
               <select
                 id={id}
+                required={field.required}
                 className="w-full rounded-lg border bg-background p-3"
                 value={String(value)}
                 onChange={(e) => set(e.target.value)}
@@ -446,9 +447,10 @@ export function RecordEditor({
 }: {
   section: string;
   record?: Record<string, unknown>;
-  onDone: (saved?: boolean) => void;
+  onDone: (saved?: boolean, record?: ManagementRecord) => void;
 }) {
   const categories = useManagementListQuery('categories', { skip: section !== 'categories' });
+  const pages = useManagementListQuery('pages', { skip: section !== 'sections' });
   const productOptions = useGetProductOptionsQuery(undefined, { skip: section !== 'products' });
   const [values, setValues] = useState<Record<string, unknown>>({
     ...defaultFields(managementFields[section]),
@@ -477,47 +479,67 @@ export function RecordEditor({
     }
     return false;
   });
-  const fields = managementFields[section].map((field) =>
-    section === 'products' && ['brand', 'category', 'subcategory'].includes(field.key)
-      ? {
-          ...field,
-          type: 'select' as const,
-          options: [
-            ...new Set([
-              '',
-              ...(field.key === 'brand'
-                ? (productOptions.data?.brands ?? []).map((b) => b.name)
-                : (field.key === 'subcategory'
-                    ? descendants
-                    : productCategories.filter((c) => !c.parentId)
-                  ).map((c) => c.slug)),
-              ...(values[field.key] ? [String(values[field.key])] : []),
-            ]),
-          ],
-          optionLabels:
-            field.key === 'brand'
-              ? undefined
-              : Object.fromEntries(
-                  productCategories.map((c) => [
-                    c.slug,
-                    c.name + (c.active === false ? ' (hidden)' : ''),
-                  ]),
-                ),
-        }
-      : section === 'categories' && field.key === 'parentId'
+  const fields = managementFields[section]
+    .filter((field) => !(section === 'sections' && values.sourcePageId && field.key === 'content'))
+    .map((field) =>
+      section === 'products' && ['brand', 'category', 'subcategory'].includes(field.key)
         ? {
             ...field,
             type: 'select' as const,
+            required: field.key === 'category' && values.status === 'active',
             options: [
-              '',
-              ...(categories.data ?? []).filter((r) => r.id !== record?.id).map((r) => r.id),
+              ...new Set([
+                '',
+                ...(field.key === 'brand'
+                  ? (productOptions.data?.brands ?? []).map((b) => b.name)
+                  : (field.key === 'subcategory'
+                      ? descendants
+                      : productCategories.filter((c) => !c.parentId)
+                    ).map((c) => c.slug)),
+                ...(values[field.key] ? [String(values[field.key])] : []),
+              ]),
             ],
-            optionLabels: Object.fromEntries(
-              (categories.data ?? []).map((r) => [r.id, String(r.name)]),
-            ),
+            optionLabels:
+              field.key === 'brand'
+                ? undefined
+                : Object.fromEntries([
+                    ['', field.key === 'category' ? 'Choose a category' : 'None'],
+                    ...productCategories.map((c) => [
+                      c.slug,
+                      c.name + (c.active === false ? ' (hidden)' : ''),
+                    ]),
+                  ]),
           }
-        : field,
-  );
+        : section === 'categories' && field.key === 'parentId'
+          ? {
+              ...field,
+              type: 'select' as const,
+              options: [
+                '',
+                ...(categories.data ?? []).filter((r) => r.id !== record?.id).map((r) => r.id),
+              ],
+              optionLabels: Object.fromEntries(
+                (categories.data ?? []).map((r) => [r.id, String(r.name)]),
+              ),
+            }
+          : section === 'sections' && field.key === 'sourcePageId'
+            ? {
+                ...field,
+                type: 'select' as const,
+                options: [
+                  ...new Set([
+                    '',
+                    ...(pages.data ?? []).map((p) => p.id),
+                    ...(values.sourcePageId ? [String(values.sourcePageId)] : []),
+                  ]),
+                ],
+                optionLabels: {
+                  '': "Use this section's own content",
+                  ...Object.fromEntries((pages.data ?? []).map((p) => [p.id, String(p.name)])),
+                },
+              }
+            : field,
+    );
   const [write, writing] = useManagementWriteMutation();
   const [uploads, setUploads] = useState(0);
   const uploadBusy = useCallback(
@@ -535,7 +557,7 @@ export function RecordEditor({
           setError('');
           try {
             const body = clean(fields, values);
-            await write({
+            const saved = await write({
               path: `admin/${section}${record?.id ? `/${encodeURIComponent(String(record.id))}` : ''}`,
               method: record?.id ? 'PATCH' : 'POST',
               body,
@@ -543,7 +565,7 @@ export function RecordEditor({
                 ? { expectedVersion: String(record.updatedAt) }
                 : {}),
             }).unwrap();
-            onDone(true);
+            onDone(true, saved);
           } catch (e) {
             const issues =
               e &&
@@ -571,10 +593,35 @@ export function RecordEditor({
         {section === 'products' && productOptions.error && (
           <ErrorState error={productOptions.error} retry={productOptions.refetch} />
         )}
+        {section === 'products' && (
+          <p role="status" className="rounded-lg border bg-surface p-3 text-sm">
+            {values.status === 'active'
+              ? 'Saving publishes this product to the website and its selected category. Open website tabs check for updates every 10 seconds.'
+              : 'This product is hidden from the website. Choose Active — published to display it in its selected category.'}
+            {root?.active === false &&
+              ' The selected category is hidden. Enable it in Categories to make its category page available.'}
+            {!productOptions.isLoading &&
+              !productOptions.error &&
+              !productCategories.length &&
+              ' Create a category in Categories before publishing a product.'}
+          </p>
+        )}
         {Boolean(record?.id) && (
           <p className="break-all text-xs text-muted-foreground">ID: {String(record?.id)}</p>
         )}
-        <fieldset disabled={uploads > 0 || writing.isLoading}>
+        {section === 'sections' && Boolean(values.sourcePageId) && (
+          <p className="text-sm text-muted-foreground">
+            This section uses the selected page’s content. Edit that page to update both locations,
+            or choose this section’s own content to write a separate version.
+          </p>
+        )}
+        <fieldset
+          disabled={
+            uploads > 0 ||
+            writing.isLoading ||
+            (section === 'products' && (productOptions.isLoading || !!productOptions.error))
+          }
+        >
           <Fields fields={fields} values={values} change={setValues} />
         </fieldset>
         {error && (
@@ -583,7 +630,13 @@ export function RecordEditor({
           </p>
         )}
         <div className="flex gap-3">
-          <Button disabled={writing.isLoading || uploads > 0}>
+          <Button
+            disabled={
+              writing.isLoading ||
+              uploads > 0 ||
+              (section === 'products' && (productOptions.isLoading || !!productOptions.error))
+            }
+          >
             {writing.isLoading ? 'Saving…' : 'Save changes'}
           </Button>
           <Button

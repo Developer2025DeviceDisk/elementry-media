@@ -304,6 +304,7 @@ export const resourceSchemas = {
         "contact",
       ]),
       heading: text(200).default(""),
+      sourcePageId: z.union([z.uuid(), z.literal("")]).default(""),
       eyebrow: text(200).default(""),
       layout: z.enum(["standard", "split", "centered"]).default("standard"),
       background: z.enum(["plain", "surface", "navy"]).default("plain"),

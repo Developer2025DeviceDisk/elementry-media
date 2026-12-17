@@ -14,6 +14,7 @@ module.exports = async function ({
   inspectLayout,
   expectHttpError,
 }) {
+  await require('./exercise-product-sync-browser.cjs')({ page, context, db, web, monitor, passed });
   const customer = await context.newPage();
   monitor(customer);
   const products = db.collection("products");
@@ -131,8 +132,7 @@ module.exports = async function ({
   }
   await page
     .getByRole("group", { name: "Related products", exact: true })
-    .getByRole("checkbox")
-    .first()
+    .getByRole("checkbox", { name: /Browser checkout camera/ })
     .check();
   await page
     .getByLabel("Upload image", { exact: true })
@@ -476,6 +476,7 @@ module.exports = async function ({
   await page.getByLabel("SKU", { exact: true }).fill("SYSTEM-CAMERA");
   await page.getByLabel("Selling price", { exact: true }).fill("20.00");
   await page.getByLabel("Stock quantity", { exact: true }).fill("1");
+  await page.getByLabel("Category slug", { exact: true }).selectOption("show");
   expectHttpError(web + "/api/v1/admin/products", 409);
   await page.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(

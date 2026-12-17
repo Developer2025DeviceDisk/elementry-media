@@ -12,6 +12,7 @@ const rawQuery = fetchBaseQuery({
   baseUrl: apiTransportBaseUrl(env.apiUrl, typeof window !== 'undefined'),
   credentials: 'include',
   timeout: 15000,
+  cache: 'no-store',
   prepareHeaders(headers) {
     headers.set('Accept', 'application/json');
     return headers;
@@ -66,5 +67,6 @@ export const baseApi = createApi({
   keepUnusedDataFor: 60,
   refetchOnFocus: true,
   refetchOnReconnect: true,
+  refetchOnMountOrArgChange: true,
   endpoints: () => ({}),
 });

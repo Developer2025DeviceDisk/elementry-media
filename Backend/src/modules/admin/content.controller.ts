@@ -8,7 +8,8 @@ import {
 import { Public } from "../../common/security/access";
 import { AdminService, recordView } from "./admin.service";
 import { serializeProduct } from "../products/products.service";
-import {publishedProducts} from '../products/product-visibility';
+import { publishedProducts } from "../products/product-visibility";
+import { createHash } from "node:crypto";
 
 @Public()
 @Controller("content")
@@ -31,6 +32,8 @@ export class ContentController {
             "campaigns",
             "blogs",
             "videos",
+            "pages",
+            "reviews",
           ],
         },
         "data.active": { $ne: false },
@@ -62,16 +65,12 @@ export class ContentController {
     );
     const now = Date.now();
     const productRevision = await this.admin.mongo.products
-      .aggregate([
-        {
-          $group: {
-            _id: null,
-            latest: { $max: "$updatedAt" },
-            count: { $sum: 1 },
-          },
-        },
-      ])
-      .next();
+      .find({}, { projection: { _id: 1, updatedAt: 1 } })
+      .sort({ _id: 1 })
+      .toArray();
+    const pages = new Map(
+      records.filter((r) => r.kind === "pages").map((r) => [r._id, r]),
+    );
     const migration = await this.admin.records.findOne({
       _id: "site-content-v1",
     });
@@ -98,18 +97,38 @@ export class ContentController {
             .filter(
               (r) =>
                 r.kind === kind &&
+                (kind !== "sections" ||
+                  !r.data.sourcePageId ||
+                  pages.has(String(r.data.sourcePageId))) &&
                 (kind !== "campaigns" ||
                   ((!r.data.startsAt ||
                     Date.parse(String(r.data.startsAt)) <= now) &&
                     (!r.data.endsAt ||
                       Date.parse(String(r.data.endsAt)) > now))),
             )
-            .map(recordView),
+            .map((r) =>
+              recordView(
+                r.kind === "sections" && r.data.sourcePageId
+                  ? {
+                      ...r,
+                      data: {
+                        ...r.data,
+                        content: pages.get(String(r.data.sourcePageId))!.data
+                          .content,
+                      },
+                    }
+                  : r,
+              ),
+            ),
         ]),
       ),
       productCollections,
       homepageConfigured,
-      revision: `${records.reduce((latest, r) => Math.max(latest, r.updatedAt.getTime()), 0)}:${productRevision?.latest?.getTime() ?? 0}:${productRevision?.count ?? 0}`,
+      // Include pages and every record identity, not just the largest timestamp.
+      // Deleting an older record and editing a page must invalidate open tabs too.
+      revision: createHash("sha256")
+        .update(JSON.stringify({ records, productRevision }))
+        .digest("hex"),
     };
   }
   @Get("blogs/:slug") async blog(@Param("slug") slug: string) {

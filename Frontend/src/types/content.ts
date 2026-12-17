@@ -65,6 +65,7 @@ export interface Banner extends ContentRecord {
   href: string;
 }
 export interface HomeSection extends ContentRecord {
+  sourcePageId?: string;
   slug: string;
   type:
     | 'content'
@@ -150,7 +151,7 @@ export interface StoreContent {
     description: string;
     seo?: SiteSettings['seo'];
   })[];
-  categories: (ContentRecord & { slug: string; description: string })[];
+  categories: (ContentRecord & { slug: string; description: string; image?: string })[];
   campaigns: (ContentRecord & {
     description: string;
     image: string;

@@ -621,6 +621,15 @@ export class AdminService {
         ...supplied,
       }) as Record<string, unknown>;
       if (
+        kind === "sections" &&
+        data.sourcePageId &&
+        !(await this.records.findOne(
+          { _id: String(data.sourcePageId), kind: "pages" },
+          { session },
+        ))
+      )
+        throw new BadRequestException("Choose an existing page as the content source");
+      if (
         old &&
         kind === "categories" &&
         old.data.slug !== data.slug &&

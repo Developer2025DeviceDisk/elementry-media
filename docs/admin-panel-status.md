@@ -1,5 +1,7 @@
 # Admin and website content management
 
+See the [17 December synchronization fix and functional test report](cms-synchronization-report.md) for the shared About Us source, automatic refresh behavior, category images and latest verification.
+
 Updated 11 December 2026. See [the product management report](product-management-test-report.md) for the latest product functionality and verification, and [the CMS test report](admin-cms-test-report.md) for the earlier full-content audit.
 
 ## Editing the website

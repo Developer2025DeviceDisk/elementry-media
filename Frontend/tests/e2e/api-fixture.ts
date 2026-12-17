@@ -184,7 +184,11 @@ export async function mockApi(
       });
     if (path === 'admin/dashboard')
       return reply({ revenue: '2499.00', currency: 'INR', orders: 1, customers: 1, lowStock: 0 });
-    if (path === 'admin/products/options') return reply({ categories: [], brands: [] });
+    if (path === 'admin/products/options')
+      return reply({
+        categories: [{ id: 'show', name: 'Show', slug: 'show', parentId: '', active: true }],
+        brands: [],
+      });
     if (path === 'admin/products/lookup')
       return reply(
         state.products.filter((p) => (url.searchParams.get('ids') ?? '').split(',').includes(p.id)),
